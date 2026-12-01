@@ -474,10 +474,34 @@ const pausedFirst = await readCanvasState(desktop, 'playground-canvas');
 await desktop.waitForTimeout(450);
 const pausedSecond = await readCanvasState(desktop, 'playground-canvas');
 assert(Math.abs(pausedSecond.time - pausedFirst.time) < 0.001, `playground pause did not stop integration: ${pausedFirst.time} -> ${pausedSecond.time}`);
+const keyboardImpulses = {};
+for (const [mechanism, key, index, expected] of [
+  ['spring-cart', 'ArrowRight', 1, 0.34],
+  ['pendulum', 'ArrowRight', 1, 0.52],
+  ['double-pendulum', 'ArrowRight', 1, 0.52],
+  ['cart-pole', 'ArrowRight', 3, 0.52],
+  ['coupled-oscillators', 'ArrowRight', 1, 0.34],
+  ['suspension', 'ArrowUp', 1, 0.34],
+]) {
+  await desktop.locator(`[data-mechanism="${mechanism}"]`).click();
+  await desktop.waitForTimeout(80);
+  const beforeImpulse = await readCanvasState(desktop, 'playground-canvas');
+  await desktop.locator('[data-testid="playground-canvas"]').focus();
+  await desktop.keyboard.press(key);
+  await desktop.waitForTimeout(30);
+  const afterImpulse = await readCanvasState(desktop, 'playground-canvas');
+  const delta = afterImpulse.state[index] - beforeImpulse.state[index];
+  assert(Math.abs(delta - expected) < 0.001, `${mechanism} keyboard impulse mismatch: ${delta} vs ${expected}`);
+  keyboardImpulses[mechanism] = { key, delta };
+}
+summary.playground.keyboardImpulses = keyboardImpulses;
+await desktop.locator('[data-mechanism="spring-cart"]').click();
+await desktop.waitForTimeout(100);
+const beforeResume = await readCanvasState(desktop, 'playground-canvas');
 await desktop.getByRole('button', { name: 'run motion' }).click();
 await desktop.waitForTimeout(500);
 const resumed = await readCanvasState(desktop, 'playground-canvas');
-assert(resumed.time > pausedSecond.time + 0.15, `playground resume did not restart integration: ${pausedSecond.time} -> ${resumed.time}`);
+assert(resumed.time > beforeResume.time + 0.15, `playground resume did not restart integration: ${beforeResume.time} -> ${resumed.time}`);
 summary.playground.pause = {
   pausedFirst,
   pausedSecond,

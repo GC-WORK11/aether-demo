@@ -269,6 +269,46 @@ function velocityLimit(target: DragTarget): number {
   return 4.5;
 }
 
+function keyboardImpulse(mechanism: MechanismId, state: number[], key: string): boolean {
+  const horizontal = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0;
+  const vertical = key === 'ArrowDown' ? -1 : key === 'ArrowUp' ? 1 : 0;
+  if (horizontal === 0 && vertical === 0) {
+    return false;
+  }
+  const linear = 0.34;
+  const angular = 0.52;
+  if (mechanism === 'spring-cart') {
+    state[1] += (horizontal !== 0 ? horizontal : vertical) * linear;
+    return true;
+  }
+  if (mechanism === 'pendulum' || mechanism === 'cart-pole') {
+    const index = mechanism === 'pendulum' ? 1 : 3;
+    state[index] += (horizontal !== 0 ? horizontal : vertical) * angular;
+    return true;
+  }
+  if (mechanism === 'double-pendulum') {
+    if (horizontal !== 0) {
+      state[1] += horizontal * angular;
+    } else {
+      state[3] += vertical * angular;
+    }
+    return true;
+  }
+  if (mechanism === 'coupled-oscillators') {
+    if (horizontal !== 0) {
+      state[1] += horizontal * linear;
+    } else {
+      state[3] += vertical * linear;
+    }
+    return true;
+  }
+  if (mechanism === 'suspension') {
+    state[1] += (vertical !== 0 ? vertical : horizontal) * linear;
+    return true;
+  }
+  return false;
+}
+
 function applyDragValue(state: number[], target: DragTarget, value: DragValue, velocity = 0): void {
   const limitedVelocity = clamp(velocity, -velocityLimit(target), velocityLimit(target));
   if (target.mechanism === 'spring-cart' && typeof value === 'number') {
@@ -644,6 +684,18 @@ export function LiveMechanismCanvas({
       draw();
     };
 
+    const keydown = (event: KeyboardEvent) => {
+      const simulation = simulationRef.current;
+      if (!simulation || !keyboardImpulse(mechanism, simulation.state, event.key)) {
+        return;
+      }
+      event.preventDefault();
+      recordPhaseSample(simulation);
+      recordEnergySample(simulation, paramsRef.current);
+      canvas.dataset.interaction = 'keyboard-impulse';
+      draw();
+    };
+
     const touchStart = (event: TouchEvent) => {
       const touch = event.touches[0];
       if (!touch) {
@@ -661,6 +713,7 @@ export function LiveMechanismCanvas({
       }
     };
 
+    canvas.addEventListener('keydown', keydown);
     canvas.addEventListener('touchstart', touchStart, { passive: false });
     canvas.addEventListener('touchmove', touchMove, { passive: false });
     canvas.addEventListener('pointerdown', begin);
@@ -668,6 +721,7 @@ export function LiveMechanismCanvas({
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     return () => {
+      canvas.removeEventListener('keydown', keydown);
       canvas.removeEventListener('touchstart', touchStart);
       canvas.removeEventListener('touchmove', touchMove);
       canvas.removeEventListener('pointerdown', begin);
@@ -782,7 +836,9 @@ export function LiveMechanismCanvas({
       ref={canvasRef}
       className={`mechanism-canvas ${className}`}
       role="img"
-      aria-label={label}
+      aria-label={interactive ? `${label}. Drag the moving body or use arrow keys to nudge its velocity.` : label}
+      aria-keyshortcuts={interactive ? 'ArrowLeft ArrowRight ArrowUp ArrowDown' : undefined}
+      tabIndex={interactive ? 0 : undefined}
       data-testid={testId}
     />
   );

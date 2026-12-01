@@ -317,7 +317,7 @@ export function PlaygroundAct() {
           />
           <div className="canvas-caption">
             <span>{MECHANISMS[mechanism].description}</span>
-            {supportsDirectManipulation(mechanism) && <span>drag the moving body</span>}
+            {supportsDirectManipulation(mechanism) && <span>drag · arrow keys nudge</span>}
           </div>
         </div>
 
