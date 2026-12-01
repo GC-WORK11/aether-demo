@@ -408,7 +408,7 @@ export function LiveMechanismCanvas({
       drawPhasePortrait(ctx, simulation.phaseTrail, metrics.width, {
         positionLabel: phase.positionLabel,
         velocityLabel: phase.velocityLabel,
-      });
+      }, simulation.t);
       canvas.dataset.phaseSamples = String(simulation.phaseTrail.length);
     }
     canvas.dataset.state = simulation.state.map((value) => value.toFixed(6)).join(',');

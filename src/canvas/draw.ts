@@ -859,6 +859,7 @@ export function drawPhasePortrait(
   samples: readonly PhaseSample[],
   width: number,
   labels: { positionLabel: string; velocityLabel: string },
+  timeSeconds = 0,
 ): void {
   if (samples.length === 0) {
     return;
@@ -934,6 +935,10 @@ export function drawPhasePortrait(
   ctx.fillStyle = 'rgba(45, 41, 36, 0.46)';
   ctx.font = `${compact ? 8.5 : 9.5}px Inter, system-ui, sans-serif`;
   ctx.fillText('phase', outerX + 10, outerY + 11);
+  ctx.textAlign = 'right';
+  ctx.fillText(`t ${timeSeconds.toFixed(1)}s`, right, outerY + 11);
+  ctx.textAlign = 'left';
+  ctx.fillText('RK4 240 Hz', outerX + 10, outerY + plotHeight - 4);
   ctx.fillText(labels.positionLabel, right - 4, outerY + plotHeight - 4);
   ctx.save();
   ctx.translate(outerX + 8, (top + bottom) / 2);
