@@ -61,6 +61,8 @@ interface ActiveDrag {
   lastTime: number;
   velocity: number;
   offset: number;
+  lastPoint: CanvasPoint;
+  pointVelocity: CanvasPoint;
 }
 
 interface CanvasPoint {
@@ -305,6 +307,38 @@ function applyDragValue(state: number[], target: DragTarget, value: DragValue, v
   }
 }
 
+function doublePendulumReleaseVelocity(
+  state: readonly number[],
+  width: number,
+  height: number,
+  pixelVelocity: CanvasPoint,
+): { omega1: number; omega2: number } {
+  const scale = Math.max(155, Math.min(width / 1.82, height / 1.92, 420));
+  const vx = pixelVelocity.x / scale;
+  const vy = pixelVelocity.y / scale;
+  const [l1, l2] = DOUBLE_PENDULUM_LENGTHS_M;
+  const j11 = l1 * Math.cos(state[0]);
+  const j12 = l2 * Math.cos(state[2]);
+  const j21 = -l1 * Math.sin(state[0]);
+  const j22 = -l2 * Math.sin(state[2]);
+  const a = j11 * j11 + j21 * j21;
+  const b = j11 * j12 + j21 * j22;
+  const c = j12 * j12 + j22 * j22;
+  const regularization = Math.max(1e-8, (a + c) * 1e-5);
+  const aDamped = a + regularization;
+  const cDamped = c + regularization;
+  const determinant = aDamped * cDamped - b * b;
+  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) {
+    return { omega1: 0, omega2: 0 };
+  }
+  const rhs1 = j11 * vx + j21 * vy;
+  const rhs2 = j12 * vx + j22 * vy;
+  return {
+    omega1: clamp((cDamped * rhs1 - b * rhs2) / determinant, -11, 11),
+    omega2: clamp((aDamped * rhs2 - b * rhs1) / determinant, -11, 11),
+  };
+}
+
 function equilibriumSignal(mechanism: MechanismId, state: readonly number[]): PhaseSample | null {
   if (mechanism === 'projectile-drag') {
     return null;
@@ -490,6 +524,8 @@ export function LiveMechanismCanvas({
         lastTime: performance.now(),
         velocity: 0,
         offset,
+        lastPoint: point,
+        pointVelocity: { x: 0, y: 0 },
       };
       applyDragValue(simulation.state, target, initialValue, 0);
       recordPhaseSample(simulation);
@@ -520,6 +556,15 @@ export function LiveMechanismCanvas({
       let value = typeof rawValue === 'number' ? rawValue + active.offset : rawValue;
       const now = performance.now();
       const dt = Math.max(0.001, (now - active.lastTime) / 1000);
+      const rawPointVelocity = {
+        x: (point.x - active.lastPoint.x) / dt,
+        y: (point.y - active.lastPoint.y) / dt,
+      };
+      active.pointVelocity = {
+        x: active.pointVelocity.x * 0.42 + rawPointVelocity.x * 0.58,
+        y: active.pointVelocity.y * 0.42 + rawPointVelocity.y * 0.58,
+      };
+      active.lastPoint = point;
       if (typeof value === 'number' && typeof active.lastValue === 'number' && isAngularDrag(active.target)) {
         value = continuousAngle(value, active.lastValue);
       }
@@ -543,7 +588,18 @@ export function LiveMechanismCanvas({
       if (simulation) {
         const currentValue = currentDragValue(active.target, simulation.state);
         if (currentValue !== null) {
-          applyDragValue(simulation.state, active.target, currentValue, active.velocity);
+          const velocityAgeSeconds = Math.max(0, (performance.now() - active.lastTime) / 1000);
+          const velocityDecay = Math.exp(-velocityAgeSeconds * 14);
+          applyDragValue(simulation.state, active.target, currentValue, active.velocity * velocityDecay);
+          if (active.target.mechanism === 'double-pendulum' && active.target.part === 'second' && typeof currentValue !== 'number') {
+            const rect = canvas.getBoundingClientRect();
+            const release = doublePendulumReleaseVelocity(simulation.state, rect.width, rect.height, {
+              x: active.pointVelocity.x * velocityDecay,
+              y: active.pointVelocity.y * velocityDecay,
+            });
+            simulation.state[1] = release.omega1;
+            simulation.state[3] = release.omega2;
+          }
           recordPhaseSample(simulation);
         }
       }

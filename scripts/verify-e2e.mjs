@@ -189,6 +189,12 @@ async function verifyDirectDrag(page, mechanism, dx, dy) {
   const during = await readCanvasState(page, 'playground-canvas');
   const duringInteraction = await canvas.evaluate((element) => element.dataset.interaction);
   await page.mouse.up();
+  await page.waitForTimeout(30);
+  const release = await readCanvasState(page, 'playground-canvas');
+  if (mechanism === 'double-pendulum') {
+    const angularReleaseSpeed = Math.hypot(release.state[1], release.state[3]);
+    assert(angularReleaseSpeed > 0.05 && angularReleaseSpeed < 16, `double-pendulum release did not carry a finite kinematic angular velocity: ${angularReleaseSpeed}`);
+  }
   await page.getByRole('button', { name: 'run motion' }).click();
   await page.waitForTimeout(220);
   const after = await readCanvasState(page, 'playground-canvas');
@@ -196,7 +202,7 @@ async function verifyDirectDrag(page, mechanism, dx, dy) {
   assert(duringInteraction === 'dragging' && afterInteraction === 'released', `${mechanism} drag interaction state incorrect: ${duringInteraction}/${afterInteraction}`);
   assert(distance(before.state, during.state) > 0.03, `${mechanism} drag did not measurably change state: ${before.state} -> ${during.state}`);
   assert(after.state.every(Number.isFinite), `${mechanism} state non-finite after direct manipulation`);
-  return { before: before.state, during: during.state, after: after.state };
+  return { before: before.state, during: during.state, release: release.state, after: after.state };
 }
 
 async function measureMotion(page, { mechanism, param, value, seconds = 1.2 }) {
