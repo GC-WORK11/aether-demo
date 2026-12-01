@@ -8,7 +8,7 @@ No server, video upload, backend model, or hidden oracle is involved. Every mech
 
 1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, driven suspension, and a projectile flying through quadratic air resistance.
 2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging in a dedicated readout with the live spectrum, provisional parameter errors, and error convergence, then estimates stiffness, damping, and mass, plots the observed-minus-reconstruction residual, and replays both motions together.
-3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, and *the clock*.
+3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, *the clock*, *the paper plane*, and *the resonant road*.
 
 The projectile experiment uses the point-mass equations `m x¨ = -½ρC_dA|v|v_x` and `m y¨ = -mg - ½ρC_dA|v|v_y`. It is presented as a repeated throw so each flight remains a finite, honest initial-value problem; launch speed and angle apply to the next throw rather than retroactively editing the current one.
 

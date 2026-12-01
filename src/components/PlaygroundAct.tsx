@@ -146,6 +146,25 @@ function initialStateMap(): Record<MechanismId, number[]> {
   };
 }
 
+const paperPlaneParams: PhysicsParams = {
+  ...DEFAULT_PARAMS['projectile-drag'],
+  mass: 0.04,
+  dragCoefficient: 0.18,
+  airDensity: 1.1,
+  crossSection: 0.018,
+  launchSpeed: 10,
+  launchAngle: 32,
+};
+
+const resonantRoadParams: PhysicsParams = {
+  ...DEFAULT_PARAMS.suspension,
+  stiffness: 62,
+  damping: 0.9,
+  mass: 1.85,
+  driveAmplitude: 0.055,
+  driveFrequency: Math.sqrt(62 / 1.85) / (2 * Math.PI),
+};
+
 const SCENARIOS: Scenario[] = [
   {
     id: 'swing',
@@ -190,6 +209,20 @@ const SCENARIOS: Scenario[] = [
       gravity: 9.81,
     },
     initialState: [0.22, 0],
+  },
+  {
+    id: 'paper-plane',
+    label: 'the paper plane',
+    mechanism: 'projectile-drag',
+    params: paperPlaneParams,
+    initialState: MECHANISMS['projectile-drag'].initialStateForParams?.(paperPlaneParams) ?? [...MECHANISMS['projectile-drag'].initialState],
+  },
+  {
+    id: 'resonant-road',
+    label: 'the resonant road',
+    mechanism: 'suspension',
+    params: resonantRoadParams,
+    initialState: [0, 0, 0],
   },
 ];
 

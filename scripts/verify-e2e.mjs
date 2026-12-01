@@ -285,7 +285,7 @@ assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playgro
 summary.screenshots.push(await screenshot(desktop, 'desktop-playground-projectile.png'));
 
 const scenarioReports = {};
-for (const scenario of ['swing', 'bridge', 'clock']) {
+for (const scenario of ['swing', 'bridge', 'clock', 'paper-plane', 'resonant-road']) {
   await desktop.locator(`[data-scenario="${scenario}"]`).click();
   await desktop.waitForTimeout(650);
   const state = await readCanvasState(desktop, 'playground-canvas');
@@ -293,6 +293,8 @@ for (const scenario of ['swing', 'bridge', 'clock']) {
   assert(state.time > 0.15, `${scenario} preset did not respond immediately`);
   scenarioReports[scenario] = state;
 }
+assert(Math.abs(scenarioReports['paper-plane'].state[5] - 10 * Math.cos(32 * Math.PI / 180)) < 0.01, `paper plane launch vx mismatch: ${scenarioReports['paper-plane'].state[5]}`);
+assert(Math.abs(scenarioReports['paper-plane'].state[6] - 10 * Math.sin(32 * Math.PI / 180)) < 0.01, `paper plane launch vy mismatch: ${scenarioReports['paper-plane'].state[6]}`);
 summary.playground.mechanisms = mechanismReports;
 summary.playground.scenarios = scenarioReports;
 await desktop.locator('[data-mechanism="spring-cart"]').click();
