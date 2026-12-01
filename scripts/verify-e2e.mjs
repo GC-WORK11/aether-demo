@@ -93,7 +93,10 @@ async function runExtraction(page, label, screenshots) {
   await page.locator('#extraction-title').scrollIntoViewIfNeeded();
   const button = page.locator('[data-testid="watch-learn-button"]');
   await button.click();
-  await page.waitForTimeout(1750);
+  await page.waitForTimeout(2100);
+  const liveEstimates = await page.locator('[data-testid="live-estimates"]').innerText();
+  assert(/Hz/.test(liveEstimates), `dominant frequency did not emerge during observation: ${liveEstimates}`);
+  assert(/k error [\d.]+%/.test(liveEstimates) && /c error [\d.]+%/.test(liveEstimates) && /m error [\d.]+%/.test(liveEstimates), `live parameter errors missing: ${liveEstimates}`);
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
     summary.screenshots.push(await screenshot(page, `${label}-observing.png`));
@@ -110,7 +113,7 @@ async function runExtraction(page, label, screenshots) {
     await page.waitForTimeout(250);
     summary.screenshots.push(await screenshot(page, `${label}-analysis.png`));
   }
-  return { rows, status, canvas };
+  return { rows, status, canvas, liveEstimates };
 }
 
 async function measureMotion(page, { mechanism, param, value, seconds = 1.2 }) {
@@ -156,6 +159,20 @@ summary.hero = {
 };
 assert(summary.hero.stateDelta > 0.01, `hero double pendulum did not integrate visibly (${summary.hero.stateDelta})`);
 
+const heroVoiceStates = {};
+for (const voice of ['double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension']) {
+  await desktop.locator(`[data-hero-voice="${voice}"]`).click();
+  await desktop.waitForTimeout(700);
+  const state = await readCanvasState(desktop, 'drop-canvas');
+  assert(state.state.every(Number.isFinite), `${voice} hero state became non-finite`);
+  assert(state.time > 0.15, `${voice} hero did not advance after selection`);
+  heroVoiceStates[voice] = state;
+  summary.screenshots.push(await screenshot(desktop, `hero-voice-${voice}.png`));
+}
+summary.hero.voices = heroVoiceStates;
+assert(distance(heroVoiceStates['cart-pole'].state, heroVoiceStates['coupled-oscillators'].state) > 0.01, 'hero mechanism voices are not distinct');
+await desktop.locator('[data-hero-voice="double-pendulum"]').click();
+
 const reduced = await browser.newPage({
   viewport: { width: 1440, height: 900 },
   reducedMotion: 'reduce',
@@ -189,6 +206,7 @@ for (const row of firstExtraction.rows) {
   assert(row.errorPercent < 3, `${row.parameter} extraction error unusually high: ${row.errorPercent}%`);
 }
 assert(/fit rmse [\d.]+ mm · computed in [\d.]+ ms/.test(firstExtraction.status), `unexpected extraction status: ${firstExtraction.status}`);
+assert((await desktop.locator('.signal-plot').count()) === 3, 'spectrum, autocorrelation, and convergence plots are not all visible');
 
 await desktop.getByRole('button', { name: 'new hidden mechanism' }).click();
 await desktop.waitForFunction(() =>
@@ -230,6 +248,37 @@ assert(summary.playground.deltas.mass > 0.15, `mass slider effect too small: ${s
 assert(summary.playground.deltas.damping > 0.12, `damping slider effect too small: ${summary.playground.deltas.damping}`);
 assert(summary.playground.deltas.gravity > 0.25, `gravity slider effect too small: ${summary.playground.deltas.gravity}`);
 
+await desktop.goto(baseUrl, { waitUntil: 'networkidle' });
+await desktop.locator('#playground-title').scrollIntoViewIfNeeded();
+const mechanismReports = {};
+for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension']) {
+  await desktop.locator(`[data-mechanism="${mechanism}"]`).click();
+  await desktop.waitForTimeout(700);
+  const state = await readCanvasState(desktop, 'playground-canvas');
+  assert(state.state.every(Number.isFinite), `${mechanism} playground state became non-finite`);
+  assert(state.time > 0.2, `${mechanism} playground did not advance within a fraction of a second`);
+  mechanismReports[mechanism] = {
+    state,
+    sliderCount: await desktop.locator('[data-param]').count(),
+  };
+}
+assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lacks parameter depth: ${mechanismReports['cart-pole'].sliderCount}`);
+summary.screenshots.push(await screenshot(desktop, 'desktop-playground-suspension.png'));
+
+const scenarioReports = {};
+for (const scenario of ['swing', 'bridge', 'clock']) {
+  await desktop.locator(`[data-scenario="${scenario}"]`).click();
+  await desktop.waitForTimeout(650);
+  const state = await readCanvasState(desktop, 'playground-canvas');
+  assert(state.state.every(Number.isFinite), `${scenario} preset state became non-finite`);
+  assert(state.time > 0.15, `${scenario} preset did not respond immediately`);
+  scenarioReports[scenario] = state;
+}
+summary.playground.mechanisms = mechanismReports;
+summary.playground.scenarios = scenarioReports;
+await desktop.locator('[data-mechanism="spring-cart"]').click();
+await desktop.waitForTimeout(350);
+
 const pauseToggle = desktop.getByRole('button', { name: 'pause motion' });
 await pauseToggle.click();
 await desktop.waitForTimeout(120);
@@ -263,6 +312,13 @@ summary.screenshots.push(await screenshot(mobile, 'mobile-extraction-control.png
 const buttonBox = await mobile.locator('[data-testid="watch-learn-button"]').boundingBox();
 assert(buttonBox && buttonBox.height >= 42 && buttonBox.width >= 240, `mobile extraction button too small: ${JSON.stringify(buttonBox)}`);
 await mobile.locator('[data-testid="watch-learn-button"]').tap();
+await mobile.waitForTimeout(650);
+const mobileCanvasPosition = await mobile.locator('[data-testid="extraction-canvas"]').evaluate((element) => {
+  const rect = element.getBoundingClientRect();
+  return { top: rect.top, bottom: rect.bottom, visible: rect.bottom > 0 && rect.top < window.innerHeight };
+});
+assert(mobileCanvasPosition.visible, `mobile extraction canvas did not scroll into view: ${JSON.stringify(mobileCanvasPosition)}`);
+summary.screenshots.push(await screenshot(mobile, 'mobile-extraction-autoscroll.png'));
 await mobile.waitForSelector('[data-testid="extraction-results"]', { timeout: 9500 });
 await mobile.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
 summary.screenshots.push(await screenshot(mobile, 'mobile-extraction-reconstruction.png'));
@@ -277,7 +333,7 @@ layout = await mobile.evaluate(() => ({
   clientWidth: document.documentElement.clientWidth,
 }));
 assert(layout.scrollWidth <= layout.clientWidth + 1, `mobile horizontal overflow: ${JSON.stringify(layout)}`);
-summary.mobile = { layout, extractionButton: buttonBox };
+summary.mobile = { layout, extractionButton: buttonBox, extractionCanvasPosition: mobileCanvasPosition };
 
 const distAssets = path.join(rootDir, 'dist', 'assets');
 if (fs.existsSync(distAssets)) {
@@ -305,7 +361,15 @@ console.log(JSON.stringify({
   })),
   secondTruth,
   sliderDeltas: summary.playground.deltas,
+  liveEstimates: firstExtraction.liveEstimates,
+  mechanisms: Object.fromEntries(Object.entries(mechanismReports).map(([key, value]) => [key, {
+    time: value.state.time,
+    state: value.state.state,
+    sliderCount: value.sliderCount,
+  }])),
+  scenarios: Object.fromEntries(Object.entries(scenarioReports).map(([key, value]) => [key, value.state])),
   mobileLayout: layout,
+  mobileExtractionCanvasPosition: mobileCanvasPosition,
   bundle: summary.bundle,
   screenshots: summary.screenshots.map((file) => path.basename(file)),
   consoleErrors: consoleErrors.length,
