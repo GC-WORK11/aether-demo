@@ -288,6 +288,79 @@ export function projectileInitialState(params: PhysicsParams): number[] {
   return [0, 0.18, vx, vy, 0, vx, vy];
 }
 
+
+export function mechanicalEnergy(
+  mechanism: MechanismId,
+  state: readonly number[],
+  params: PhysicsParams,
+): number {
+  if (mechanism === 'spring-cart') {
+    const [x, v] = state;
+    return 0.5 * params.mass * v * v + 0.5 * params.stiffness * x * x;
+  }
+  if (mechanism === 'pendulum') {
+    const [theta, omega] = state;
+    const length = params.length ?? PENDULUM_LENGTH_M;
+    const kinetic = 0.5 * params.mass * length * length * omega * omega;
+    const gravityPotential = params.mass * params.gravity * length * (1 - Math.cos(theta));
+    const springPotential = 0.5 * params.stiffness * theta * theta;
+    return kinetic + gravityPotential + springPotential;
+  }
+  if (mechanism === 'double-pendulum') {
+    const [theta1, omega1, theta2, omega2] = state;
+    const [l1, l2] = DOUBLE_PENDULUM_LENGTHS_M;
+    const m1 = params.mass;
+    const m2 = params.secondaryMass ?? params.mass * DOUBLE_PENDULUM_SECOND_MASS_RATIO;
+    const kinetic =
+      0.5 * (m1 + m2) * l1 * l1 * omega1 * omega1 +
+      0.5 * m2 * l2 * l2 * omega2 * omega2 +
+      m2 * l1 * l2 * Math.cos(theta1 - theta2) * omega1 * omega2;
+    const gravityPotential =
+      (m1 + m2) * params.gravity * l1 * (1 - Math.cos(theta1)) +
+      m2 * params.gravity * l2 * (1 - Math.cos(theta2));
+    const springPotential =
+      0.5 * params.stiffness * theta1 * theta1 +
+      0.5 * params.stiffness * (theta1 - theta2) * (theta1 - theta2);
+    return kinetic + gravityPotential + springPotential;
+  }
+  if (mechanism === 'cart-pole') {
+    const [x, v, theta, omega] = state;
+    const poleMass = params.secondaryMass ?? 0.42;
+    const length = params.length ?? 0.72;
+    const centerLength = length / 2;
+    const inertia = (poleMass * length * length) / 3;
+    const kinetic =
+      0.5 * (params.mass + poleMass) * v * v +
+      poleMass * centerLength * Math.cos(theta) * v * omega +
+      0.5 * inertia * omega * omega;
+    const gravityPotential = poleMass * params.gravity * centerLength * (1 + Math.cos(theta));
+    const springPotential = 0.5 * params.stiffness * x * x;
+    return kinetic + gravityPotential + springPotential;
+  }
+  if (mechanism === 'coupled-oscillators') {
+    const [x1, v1, x2, v2] = state;
+    const mass2 = params.secondaryMass ?? params.mass;
+    const coupling = params.coupling ?? 0;
+    return (
+      0.5 * params.mass * v1 * v1 +
+      0.5 * mass2 * v2 * v2 +
+      0.5 * params.stiffness * x1 * x1 +
+      0.5 * params.stiffness * x2 * x2 +
+      0.5 * coupling * (x2 - x1) * (x2 - x1)
+    );
+  }
+  if (mechanism === 'suspension') {
+    const [x, v, phase] = state;
+    const amplitude = params.driveAmplitude ?? 0;
+    const frequency = params.driveFrequency ?? 0;
+    const base = amplitude * Math.sin(2 * Math.PI * frequency * phase);
+    const extension = x - base;
+    return 0.5 * params.mass * v * v + 0.5 * params.stiffness * extension * extension;
+  }
+  const [, y, vx, vy] = state;
+  return 0.5 * params.mass * (vx * vx + vy * vy) + params.mass * params.gravity * y;
+}
+
 export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
   'spring-cart': {
     id: 'spring-cart',

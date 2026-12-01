@@ -12,11 +12,13 @@ import {
   phaseCoordinate,
   prepareContext,
   suspensionPosition,
+  type EnergySample,
   type PhaseSample,
 } from '../canvas/draw';
 import {
   DOUBLE_PENDULUM_LENGTHS_M,
   MECHANISMS,
+  mechanicalEnergy,
   rk4Step,
   type MechanismId,
   type PhysicsParams,
@@ -45,6 +47,7 @@ interface SimulationMemory {
   t: number;
   trail: Array<{ x: number; y: number }>;
   phaseTrail: PhaseSample[];
+  energyTrail: EnergySample[];
 }
 
 interface DragTarget {
@@ -347,6 +350,21 @@ function equilibriumSignal(mechanism: MechanismId, state: readonly number[]): Ph
   return { position: coordinate.position, velocity: coordinate.velocity };
 }
 
+function recordEnergySample(simulation: SimulationMemory, params: PhysicsParams): void {
+  const value = mechanicalEnergy(simulation.mechanism, simulation.state, params);
+  const last = simulation.energyTrail[simulation.energyTrail.length - 1];
+  if (last && simulation.t === last.t) {
+    last.value = value;
+    return;
+  }
+  if (!last || simulation.t - last.t >= 1 / 60) {
+    simulation.energyTrail.push({ t: simulation.t, value });
+    if (simulation.energyTrail.length > 180) {
+      simulation.energyTrail.shift();
+    }
+  }
+}
+
 function recordPhaseSample(simulation: SimulationMemory): void {
   const coordinate = phaseCoordinate(simulation.mechanism, simulation.state);
   const sample = { position: coordinate.position, velocity: coordinate.velocity };
@@ -413,6 +431,7 @@ export function LiveMechanismCanvas({
       t: 0,
       trail: [],
       phaseTrail: [{ position: startingPhase.position, velocity: startingPhase.velocity }],
+      energyTrail: [{ t: 0, value: mechanicalEnergy(mechanism, startingState, paramsRef.current) }],
     };
 
     const canvas = canvasRef.current;
@@ -429,8 +448,10 @@ export function LiveMechanismCanvas({
         simulation.t = 0;
         simulation.trail = [];
         simulation.phaseTrail = [];
+        simulation.energyTrail = [];
       }
       recordPhaseSample(simulation);
+      recordEnergySample(simulation, paramsRef.current);
       if (metrics) {
         const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
         const lastPoint = simulation.trail[simulation.trail.length - 1];
@@ -459,11 +480,13 @@ export function LiveMechanismCanvas({
       drawPhasePortrait(ctx, simulation.phaseTrail, metrics.width, {
         positionLabel: phase.positionLabel,
         velocityLabel: phase.velocityLabel,
-      }, simulation.t);
+      }, simulation.t, simulation.energyTrail);
       canvas.dataset.phaseSamples = String(simulation.phaseTrail.length);
+      canvas.dataset.energySamples = String(simulation.energyTrail.length);
     }
     canvas.dataset.state = simulation.state.map((value) => value.toFixed(6)).join(',');
     canvas.dataset.time = simulation.t.toFixed(4);
+    canvas.dataset.energy = mechanicalEnergy(mechanism, simulation.state, paramsRef.current).toFixed(6);
   }, [mechanism, showPhase]);
 
   useEffect(() => {
@@ -529,6 +552,7 @@ export function LiveMechanismCanvas({
       };
       applyDragValue(simulation.state, target, initialValue, 0);
       recordPhaseSample(simulation);
+      recordEnergySample(simulation, paramsRef.current);
       simulation.trail = [];
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = 'grabbing';
@@ -576,6 +600,7 @@ export function LiveMechanismCanvas({
       active.lastTime = now;
       applyDragValue(simulation.state, active.target, value, 0);
       recordPhaseSample(simulation);
+      recordEnergySample(simulation, paramsRef.current);
       draw();
     };
 
@@ -601,6 +626,7 @@ export function LiveMechanismCanvas({
             simulation.state[3] = release.omega2;
           }
           recordPhaseSample(simulation);
+          recordEnergySample(simulation, paramsRef.current);
         }
       }
       dragRef.current = null;
@@ -713,11 +739,13 @@ export function LiveMechanismCanvas({
           simulation.t = 0;
           simulation.trail = [];
           simulation.phaseTrail = [];
+          simulation.energyTrail = [];
         }
       } else {
         accumulator = 0;
       }
       recordPhaseSample(simulation);
+      recordEnergySample(simulation, paramsRef.current);
 
       const { metrics } = prepareContext(canvas);
       const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);

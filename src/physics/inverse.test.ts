@@ -4,6 +4,7 @@ import {
   coupledOscillatorsDerivative,
   doublePendulumDerivative,
   DOUBLE_PENDULUM_LENGTHS_M,
+  mechanicalEnergy,
   projectileDragDerivative,
   DOUBLE_PENDULUM_SECOND_MASS_RATIO,
   rk4Step,
@@ -168,6 +169,49 @@ describe('added mechanism dynamics', () => {
     expect(maxPosition).toBeGreaterThan(0.25);
     expect(maxPosition).toBeLessThan(0.6);
     expect(state.every(Number.isFinite)).toBe(true);
+  });
+
+  it('computes mechanical energy that is conserved without dissipation and decreases with damping', () => {
+    const conservative: PhysicsParams = { mass: 1.4, stiffness: 28, damping: 0, gravity: 9.81 };
+    let state = [0.34, 0.12];
+    const initialEnergy = mechanicalEnergy('spring-cart', state, conservative);
+    const dt = 1 / 480;
+    for (let step = 0; step < 2 * 480; step += 1) {
+      state = rk4Step(state, step * dt, dt, (s) => [s[1], (-conservative.stiffness * s[0]) / conservative.mass]);
+    }
+    const finalEnergy = mechanicalEnergy('spring-cart', state, conservative);
+    expect(Math.abs((finalEnergy - initialEnergy) / initialEnergy)).toBeLessThan(1e-8);
+
+    const damped: PhysicsParams = { ...conservative, damping: 1.2 };
+    let dampedState = [0.34, 0.12];
+    const dampedInitial = mechanicalEnergy('spring-cart', dampedState, damped);
+    for (let step = 0; step < 2 * 480; step += 1) {
+      dampedState = rk4Step(dampedState, step * dt, dt, (s) => [
+        s[1],
+        (-damped.stiffness * s[0] - damped.damping * s[1]) / damped.mass,
+      ]);
+    }
+    expect(mechanicalEnergy('spring-cart', dampedState, damped)).toBeLessThan(dampedInitial * 0.2);
+  });
+
+  it('conserves projectile mechanical energy when drag is absent', () => {
+    const params: PhysicsParams = {
+      mass: 0.08,
+      stiffness: 0,
+      damping: 0,
+      gravity: 9.81,
+      dragCoefficient: 0,
+      airDensity: 0,
+      crossSection: 0,
+    };
+    let state = [0, 0.18, 9, 7.5, 0, 9, 7.5];
+    const initialEnergy = mechanicalEnergy('projectile-drag', state, params);
+    const dt = 1 / 480;
+    for (let step = 0; step < 480; step += 1) {
+      state = rk4Step(state, step * dt, dt, (s, time) => projectileDragDerivative(s, time, params));
+    }
+    const finalEnergy = mechanicalEnergy('projectile-drag', state, params);
+    expect(Math.abs((finalEnergy - initialEnergy) / initialEnergy)).toBeLessThan(1e-8);
   });
 
   it('integrates quadratic projectile drag with the correct limiting behavior', () => {

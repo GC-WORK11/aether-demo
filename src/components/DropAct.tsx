@@ -23,6 +23,17 @@ const HERO_VOICES: HeroVoice[] = [
     prewarmSeconds: 4.8,
   },
   {
+    id: 'spring-cart',
+    label: 'spring',
+    params: {
+      ...DEFAULT_PARAMS['spring-cart'],
+      mass: 1.25,
+      stiffness: 34,
+      damping: 0.34,
+    },
+    prewarmSeconds: 1.7,
+  },
+  {
     id: 'cart-pole',
     label: 'balance',
     params: {

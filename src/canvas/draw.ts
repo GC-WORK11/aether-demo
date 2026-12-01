@@ -835,6 +835,11 @@ export interface PhaseSample {
   velocity: number;
 }
 
+export interface EnergySample {
+  t: number;
+  value: number;
+}
+
 export function phaseCoordinate(
   mechanism: MechanismId,
   state: readonly number[],
@@ -860,19 +865,23 @@ export function drawPhasePortrait(
   width: number,
   labels: { positionLabel: string; velocityLabel: string },
   timeSeconds = 0,
+  energyTrace: readonly EnergySample[] = [],
 ): void {
   if (samples.length === 0) {
     return;
   }
   const compact = width < 520;
   const plotWidth = compact ? 116 : 148;
-  const plotHeight = compact ? 74 : 88;
+  const plotHeight = compact ? 100 : 116;
   const outerX = width - plotWidth - (compact ? 12 : 18);
   const outerY = compact ? 12 : 18;
   const left = outerX + 15;
   const right = outerX + plotWidth - 10;
   const top = outerY + 17;
-  const bottom = outerY + plotHeight - 15;
+  const bottom = outerY + plotHeight - (compact ? 42 : 46);
+  const energyLabelY = outerY + plotHeight - 30;
+  const energyTop = outerY + plotHeight - 25;
+  const energyBottom = outerY + plotHeight - 13;
 
   const positions = samples.map((sample) => sample.position);
   const velocities = samples.map((sample) => sample.velocity);
@@ -932,12 +941,51 @@ export function drawPhasePortrait(
   const current = samples[samples.length - 1];
   circle(ctx, xFor(current.position), yFor(current.velocity), compact ? 3 : 3.6, palette.terracotta);
 
+  if (energyTrace.length > 0) {
+    const maxEnergy = Math.max(...energyTrace.map((sample) => sample.value), 1e-9);
+    const energyY = (value: number) => energyBottom - (Math.max(0, value) / maxEnergy) * (energyBottom - energyTop);
+    strokePath(ctx, 'rgba(45, 41, 36, 0.09)', 1, () => {
+      ctx.moveTo(left, energyBottom);
+      ctx.lineTo(right, energyBottom);
+    });
+    if (energyTrace.length > 1) {
+      strokePath(ctx, 'rgba(217, 130, 91, 0.74)', 1.25, () => {
+        energyTrace.forEach((sample, index) => {
+          const x = left + (index / (energyTrace.length - 1)) * (right - left);
+          const y = energyY(sample.value);
+          if (index === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        });
+      });
+    }
+  }
+
+  const currentEnergy = energyTrace[energyTrace.length - 1]?.value;
+  const formatEnergy = (value: number) => {
+    if (value >= 10) {
+      return `${value.toFixed(1)} J`;
+    }
+    if (value >= 1) {
+      return `${value.toFixed(2)} J`;
+    }
+    return `${value.toFixed(3)} J`;
+  };
+
   ctx.fillStyle = 'rgba(45, 41, 36, 0.46)';
   ctx.font = `${compact ? 8.5 : 9.5}px Inter, system-ui, sans-serif`;
   ctx.fillText('phase', outerX + 10, outerY + 11);
   ctx.textAlign = 'right';
   ctx.fillText(`t ${timeSeconds.toFixed(1)}s`, right, outerY + 11);
   ctx.textAlign = 'left';
+  ctx.fillText('energy', left, energyLabelY);
+  if (currentEnergy !== undefined && Number.isFinite(currentEnergy)) {
+    ctx.textAlign = 'right';
+    ctx.fillText(formatEnergy(currentEnergy), right, energyLabelY);
+    ctx.textAlign = 'left';
+  }
   ctx.fillText('RK4 240 Hz', outerX + 10, outerY + plotHeight - 4);
   ctx.fillText(labels.positionLabel, right - 4, outerY + plotHeight - 4);
   ctx.save();

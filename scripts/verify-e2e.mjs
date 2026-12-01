@@ -74,6 +74,8 @@ async function readCanvasState(page, testId) {
       .map(Number),
     sampleCount: Number(element.dataset.sampleCount ?? '0'),
     phaseSamples: Number(element.dataset.phaseSamples ?? '0'),
+    energy: Number(element.dataset.energy ?? '0'),
+    energySamples: Number(element.dataset.energySamples ?? '0'),
   }));
 }
 
@@ -249,7 +251,7 @@ summary.hero = {
 assert(summary.hero.stateDelta > 0.01, `hero double pendulum did not integrate visibly (${summary.hero.stateDelta})`);
 
 const heroVoiceStates = {};
-for (const voice of ['double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension', 'projectile-drag']) {
+for (const voice of ['double-pendulum', 'spring-cart', 'cart-pole', 'coupled-oscillators', 'suspension', 'projectile-drag']) {
   await desktop.locator(`[data-hero-voice="${voice}"]`).click();
   await desktop.waitForTimeout(700);
   const state = await readCanvasState(desktop, 'drop-canvas');
@@ -387,6 +389,8 @@ for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pol
   assert(state.state.every(Number.isFinite), `${mechanism} playground state became non-finite`);
   assert(state.time > 0.2, `${mechanism} playground did not advance within a fraction of a second`);
   assert(state.phaseSamples > 4, `${mechanism} phase portrait did not accumulate integrated samples: ${state.phaseSamples}`);
+  assert(Number.isFinite(state.energy) && state.energy >= 0, `${mechanism} mechanical energy became invalid: ${state.energy}`);
+  assert(state.energySamples > 4, `${mechanism} energy trace did not accumulate integrated samples: ${state.energySamples}`);
   mechanismReports[mechanism] = {
     state,
     sliderCount: await desktop.locator('[data-param]').count(),
@@ -444,7 +448,16 @@ assert(await desktop.locator('[data-scenario="resonant-road"]').getAttribute('ar
 summary.playground.mechanisms = mechanismReports;
 summary.playground.scenarios = scenarioReports;
 await desktop.locator('[data-mechanism="spring-cart"]').click();
-await desktop.waitForTimeout(350);
+await desktop.waitForTimeout(300);
+const springEnergyInitial = await readCanvasState(desktop, 'playground-canvas');
+await desktop.waitForTimeout(1500);
+const springEnergyLater = await readCanvasState(desktop, 'playground-canvas');
+assert(springEnergyLater.energy < springEnergyInitial.energy * 0.8, `damped spring-cart mechanical energy did not decay honestly: ${springEnergyInitial.energy} -> ${springEnergyLater.energy}`);
+summary.playground.energyDecay = {
+  initial: springEnergyInitial.energy,
+  later: springEnergyLater.energy,
+  ratio: springEnergyLater.energy / springEnergyInitial.energy,
+};
 
 const pauseToggle = desktop.getByRole('button', { name: 'pause motion' });
 await pauseToggle.click();
