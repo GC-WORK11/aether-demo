@@ -390,8 +390,10 @@ assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lac
 assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playground lacks aerodynamic depth: ${mechanismReports['projectile-drag'].sliderCount}`);
 summary.screenshots.push(await screenshot(desktop, 'desktop-playground-projectile.png'));
 
+assert(await desktop.locator('[data-testid="sound-toggle"]').isDisabled(), 'projectile flight should not pretend to have equilibrium ticks');
 await desktop.locator('[data-mechanism="pendulum"]').click();
 await desktop.waitForTimeout(180);
+assert(await desktop.locator('[data-testid="sound-toggle"]').isEnabled(), 'sound toggle did not re-enable for pendulum');
 const silentTickCount = Number(await desktop.locator('[data-testid="playground-canvas"]').evaluate((element) => element.dataset.tickCount ?? '0'));
 assert(silentTickCount === 0, `equilibrium ticks fired while sound was off: ${silentTickCount}`);
 await desktop.locator('[data-testid="sound-toggle"]').click();

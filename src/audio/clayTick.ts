@@ -26,7 +26,11 @@ export async function ensureClayAudioContext(): Promise<AudioContext | null> {
     return null;
   }
   if (!sharedContext) {
-    sharedContext = new AudioContext({ latencyHint: 'interactive' });
+    try {
+      sharedContext = new AudioContext({ latencyHint: 'interactive' });
+    } catch {
+      return null;
+    }
   }
   if (sharedContext.state === 'suspended') {
     try {
