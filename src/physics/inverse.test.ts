@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cartPoleDerivative,
+  coupledOscillatorsDerivative,
   doublePendulumDerivative,
   DOUBLE_PENDULUM_LENGTHS_M,
   DOUBLE_PENDULUM_SECOND_MASS_RATIO,
@@ -84,6 +86,51 @@ describe('double pendulum equations', () => {
 
     const finalEnergy = doublePendulumEnergy(state, params);
     expect(Math.abs((finalEnergy - initialEnergy) / initialEnergy)).toBeLessThan(2e-5);
+  });
+});
+
+describe('added mechanism dynamics', () => {
+  it('keeps a lightly displaced cart-pole oscillating near the stable vertical', () => {
+    const params: PhysicsParams = {
+      mass: 1.55,
+      secondaryMass: 0.42,
+      stiffness: 0,
+      damping: 0,
+      coupling: 0,
+      gravity: 9.81,
+      length: 0.72,
+    };
+    let state = [0, 0, 0.22, 0];
+    let maxAbsTheta = 0;
+    const dt = 1 / 480;
+    for (let step = 0; step < 2 * 480; step += 1) {
+      state = rk4Step(state, step * dt, dt, (s, time) => cartPoleDerivative(s, time, params));
+      maxAbsTheta = Math.max(maxAbsTheta, Math.abs(state[2]));
+    }
+    expect(maxAbsTheta).toBeLessThan(0.45);
+    expect(Math.abs(state[2])).toBeLessThan(0.32);
+    expect(state.every(Number.isFinite)).toBe(true);
+  });
+
+  it('exchanges motion between coupled oscillators without numerical blow-up', () => {
+    const params: PhysicsParams = {
+      mass: 1.2,
+      secondaryMass: 1.6,
+      stiffness: 22,
+      coupling: 8,
+      damping: 0.08,
+      gravity: 9.81,
+    };
+    let state = [0.32, 0, -0.18, 0];
+    let maxPosition = 0;
+    const dt = 1 / 480;
+    for (let step = 0; step < 3 * 480; step += 1) {
+      state = rk4Step(state, step * dt, dt, (s, time) => coupledOscillatorsDerivative(s, time, params));
+      maxPosition = Math.max(maxPosition, Math.abs(state[0]), Math.abs(state[2]));
+    }
+    expect(maxPosition).toBeGreaterThan(0.25);
+    expect(maxPosition).toBeLessThan(0.6);
+    expect(state.every(Number.isFinite)).toBe(true);
   });
 });
 

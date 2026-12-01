@@ -197,18 +197,19 @@ export function cartPoleDerivative(
   const poleMass = params.secondaryMass ?? 0.42;
   const length = params.length ?? 0.72;
   const inertia = (poleMass * length * length) / 3;
+  const centerLength = length / 2;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
-  const coupling = poleMass * length * cos;
+  const coupling = poleMass * centerLength * cos;
   const drive = sinusoidalDrive(t, params);
 
   const a11 = cartMass + poleMass;
   const a12 = coupling;
   const a21 = coupling;
   const a22 = inertia;
-  const b1 = poleMass * length * sin * omega * omega - params.stiffness * x - params.damping * v + drive;
+  const b1 = poleMass * centerLength * sin * omega * omega - params.stiffness * x - params.damping * v + drive;
   const rotationalDamping = (params.coupling ?? 0) * omega;
-  const b2 = poleMass * params.gravity * length * sin - rotationalDamping;
+  const b2 = -poleMass * params.gravity * centerLength * sin - rotationalDamping;
   const determinant = Math.max(1e-9, a11 * a22 - a12 * a21);
   const cartAcceleration = (b1 * a22 - b2 * a12) / determinant;
   const poleAcceleration = (a11 * b2 - a21 * b1) / determinant;
