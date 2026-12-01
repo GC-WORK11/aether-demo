@@ -329,13 +329,19 @@ export function drawSpringCart(
 export interface PendulumRenderOptions {
   trail?: Array<{ x: number; y: number }>;
   ghostTheta?: number | null;
+  lengthMeters?: number;
 }
 
-export function pendulumPosition(theta: number, width: number, height: number): { pivotX: number; pivotY: number; bobX: number; bobY: number; scale: number } {
+export function pendulumPosition(
+  theta: number,
+  width: number,
+  height: number,
+  lengthMeters = PENDULUM_LENGTH_M,
+): { pivotX: number; pivotY: number; bobX: number; bobY: number; scale: number } {
   const scale = pendulumScale(width, height);
   const pivotX = width * 0.5;
   const pivotY = height * 0.18;
-  const length = PENDULUM_LENGTH_M * scale;
+  const length = lengthMeters * scale;
   return {
     pivotX,
     pivotY,
@@ -352,7 +358,7 @@ export function drawPendulum(
   height: number,
   options: PendulumRenderOptions = {},
 ): void {
-  const position = pendulumPosition(theta, width, height);
+  const position = pendulumPosition(theta, width, height, options.lengthMeters);
   const radius = Math.max(18, Math.min(width, height) * 0.052);
 
   if (options.trail) {
@@ -360,11 +366,11 @@ export function drawPendulum(
   }
 
   strokePath(ctx, 'rgba(45, 41, 36, 0.12)', 2, () => {
-    ctx.arc(position.pivotX, position.pivotY, PENDULUM_LENGTH_M * position.scale, Math.PI * 0.18, Math.PI * 0.82);
+    ctx.arc(position.pivotX, position.pivotY, (options.lengthMeters ?? PENDULUM_LENGTH_M) * position.scale, Math.PI * 0.18, Math.PI * 0.82);
   });
 
   if (typeof options.ghostTheta === 'number') {
-    const ghost = pendulumPosition(options.ghostTheta, width, height);
+    const ghost = pendulumPosition(options.ghostTheta, width, height, options.lengthMeters);
     strokePath(ctx, 'rgba(112, 139, 95, 0.34)', 3, () => {
       ctx.moveTo(position.pivotX, position.pivotY);
       ctx.lineTo(ghost.bobX, ghost.bobY);
@@ -691,7 +697,7 @@ export function drawMechanism(
   if (mechanism === 'spring-cart') {
     drawSpringCart(ctx, state[0], width, height, { trail });
   } else if (mechanism === 'pendulum') {
-    drawPendulum(ctx, state[0], width, height, { trail });
+    drawPendulum(ctx, state[0], width, height, { trail, lengthMeters: params?.length });
   } else if (mechanism === 'double-pendulum') {
     drawDoublePendulum(ctx, state, width, height, { trail });
   } else if (mechanism === 'cart-pole') {
@@ -712,13 +718,14 @@ export function mechanismEndPoint(
   state: readonly number[],
   width: number,
   height: number,
+  params: { length?: number; driveAmplitude?: number; driveFrequency?: number } = {},
 ): { x: number; y: number } {
   if (mechanism === 'spring-cart') {
     const position = cartPosition(state[0], width, height);
     return { x: position.x, y: position.y };
   }
   if (mechanism === 'pendulum') {
-    const position = pendulumPosition(state[0], width, height);
+    const position = pendulumPosition(state[0], width, height, params.length);
     return { x: position.bobX, y: position.bobY };
   }
   if (mechanism === 'double-pendulum') {
@@ -726,13 +733,13 @@ export function mechanismEndPoint(
     return { x: position.x2, y: position.y2 };
   }
   if (mechanism === 'cart-pole') {
-    const position = cartPolePositions(state, width, height);
+    const position = cartPolePositions(state, width, height, params.length);
     return { x: position.endX, y: position.endY };
   }
   if (mechanism === 'coupled-oscillators') {
     const position = coupledPositions(state, width, height);
     return { x: position.x2, y: position.y - 28 };
   }
-  const position = suspensionPosition(state, width, height);
+  const position = suspensionPosition(state, width, height, params.driveAmplitude, params.driveFrequency);
   return { x: position.massX + 34, y: position.massY };
 }

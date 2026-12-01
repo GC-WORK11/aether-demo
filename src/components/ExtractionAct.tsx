@@ -497,9 +497,7 @@ export function ExtractionAct() {
           lastSpectrumSampleCount = measuredSamples.length;
           const spectrum = computeSpectrum(measuredSamples.map((sample) => sample.x), EXTRACTION_FPS);
           currentLiveFrequency = dominantSpectrumFrequency(spectrum);
-          if (stepIndex % 16 === 0) {
-            setLiveFrequency(currentLiveFrequency);
-          }
+          setLiveFrequency(currentLiveFrequency);
         }
 
         if (t >= nextEstimateAt && measuredSamples.length >= 46 && !completed) {

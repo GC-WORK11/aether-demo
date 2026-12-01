@@ -85,7 +85,7 @@ export function LiveMechanismCanvas({
       );
       simulation.t += fixedDt;
       if (metrics) {
-        const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height);
+        const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
         const lastPoint = simulation.trail[simulation.trail.length - 1];
         if (!lastPoint || Math.hypot(endpoint.x - lastPoint.x, endpoint.y - lastPoint.y) > 1.3) {
           simulation.trail.push(endpoint);
@@ -154,7 +154,7 @@ export function LiveMechanismCanvas({
       }
 
       const { metrics } = prepareContext(canvas);
-      const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height);
+      const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
       const lastPoint = simulation.trail[simulation.trail.length - 1];
       if (!lastPoint || Math.hypot(endpoint.x - lastPoint.x, endpoint.y - lastPoint.y) > 1.3) {
         simulation.trail.push(endpoint);
