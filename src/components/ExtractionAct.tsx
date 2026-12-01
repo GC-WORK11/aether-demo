@@ -273,7 +273,7 @@ function ConvergencePlot({ entries, truth }: { entries: readonly ConvergenceEntr
   const height = 104;
   const left = 10;
   const right = width - 8;
-  const top = 18;
+  const top = 25;
   const bottom = height - 14;
   if (entries.length < 2) {
     return null;
