@@ -271,7 +271,7 @@ for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pol
 }
 assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lacks parameter depth: ${mechanismReports['cart-pole'].sliderCount}`);
 assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playground lacks aerodynamic depth: ${mechanismReports['projectile-drag'].sliderCount}`);
-summary.screenshots.push(await screenshot(desktop, 'desktop-playground-suspension.png'));
+summary.screenshots.push(await screenshot(desktop, 'desktop-playground-projectile.png'));
 
 const scenarioReports = {};
 for (const scenario of ['swing', 'bridge', 'clock']) {
