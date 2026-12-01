@@ -97,6 +97,7 @@ async function runExtraction(page, label, screenshots) {
   const liveEstimates = await page.locator('[data-testid="live-estimates"]').innerText();
   assert(/Hz/.test(liveEstimates), `dominant frequency did not emerge during observation: ${liveEstimates}`);
   assert(/k error [\d.]+%/.test(liveEstimates) && /c error [\d.]+%/.test(liveEstimates) && /m error [\d.]+%/.test(liveEstimates), `live parameter errors missing: ${liveEstimates}`);
+  assert((await page.locator('.instrument-live-spectrum .live-spectrum-plot').count()) === 1, 'live frequency spectrum is not visible during observation');
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
     summary.screenshots.push(await screenshot(page, `${label}-observing.png`));
@@ -160,7 +161,7 @@ summary.hero = {
 assert(summary.hero.stateDelta > 0.01, `hero double pendulum did not integrate visibly (${summary.hero.stateDelta})`);
 
 const heroVoiceStates = {};
-for (const voice of ['double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension']) {
+for (const voice of ['double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension', 'projectile-drag']) {
   await desktop.locator(`[data-hero-voice="${voice}"]`).click();
   await desktop.waitForTimeout(700);
   const state = await readCanvasState(desktop, 'drop-canvas');
@@ -229,6 +230,8 @@ const cartMass = await measureMotion(desktop, { mechanism: 'spring-cart', param:
 const cartDamping = await measureMotion(desktop, { mechanism: 'spring-cart', param: 'damping', value: 5 });
 const pendulumBase = await measureMotion(desktop, { mechanism: 'pendulum' });
 const pendulumMoon = await measureMotion(desktop, { mechanism: 'pendulum', param: 'gravity', value: 1.62 });
+const projectileBase = await measureMotion(desktop, { mechanism: 'projectile-drag' });
+const projectileHighDrag = await measureMotion(desktop, { mechanism: 'projectile-drag', param: 'dragCoefficient', value: 1.2 });
 summary.playground = {
   cartBase,
   cartStiff,
@@ -236,22 +239,26 @@ summary.playground = {
   cartDamping,
   pendulumBase,
   pendulumMoon,
+  projectileBase,
+  projectileHighDrag,
   deltas: {
     stiffness: distance(cartBase.state, cartStiff.state),
     mass: distance(cartBase.state, cartMass.state),
     damping: distance(cartBase.state, cartDamping.state),
     gravity: distance(pendulumBase.state, pendulumMoon.state),
+    drag: distance(projectileBase.state, projectileHighDrag.state),
   },
 };
 assert(summary.playground.deltas.stiffness > 0.15, `stiffness slider effect too small: ${summary.playground.deltas.stiffness}`);
 assert(summary.playground.deltas.mass > 0.15, `mass slider effect too small: ${summary.playground.deltas.mass}`);
 assert(summary.playground.deltas.damping > 0.12, `damping slider effect too small: ${summary.playground.deltas.damping}`);
 assert(summary.playground.deltas.gravity > 0.25, `gravity slider effect too small: ${summary.playground.deltas.gravity}`);
+assert(summary.playground.deltas.drag > 1.0, `projectile drag coefficient effect too small: ${summary.playground.deltas.drag}`);
 
 await desktop.goto(baseUrl, { waitUntil: 'networkidle' });
 await desktop.locator('#playground-title').scrollIntoViewIfNeeded();
 const mechanismReports = {};
-for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension']) {
+for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pole', 'coupled-oscillators', 'suspension', 'projectile-drag']) {
   await desktop.locator(`[data-mechanism="${mechanism}"]`).click();
   await desktop.waitForTimeout(700);
   const state = await readCanvasState(desktop, 'playground-canvas');
@@ -263,6 +270,7 @@ for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pol
   };
 }
 assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lacks parameter depth: ${mechanismReports['cart-pole'].sliderCount}`);
+assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playground lacks aerodynamic depth: ${mechanismReports['projectile-drag'].sliderCount}`);
 summary.screenshots.push(await screenshot(desktop, 'desktop-playground-suspension.png'));
 
 const scenarioReports = {};

@@ -6,9 +6,11 @@ No server, video upload, backend model, or hidden oracle is involved. Every mech
 
 ## What is in the page
 
-1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, and a driven suspension.
-2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging, updates provisional parameter errors while observing, then estimates stiffness, damping, and mass and replays observed and reconstructed motion together.
-3. **The playground** — six mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, and suspension) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, and *the clock*.
+1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, driven suspension, and a projectile flying through quadratic air resistance.
+2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging, updates a live spectrum and provisional parameter errors while observing, then estimates stiffness, damping, and mass and replays observed and reconstructed motion together.
+3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, and *the clock*.
+
+The projectile experiment uses the point-mass equations `m x¨ = -½ρC_dA|v|v_x` and `m y¨ = -mg - ½ρC_dA|v|v_y`. It is presented as a repeated throw so each flight remains a finite, honest initial-value problem; launch speed and angle apply to the next throw rather than retroactively editing the current one.
 
 The impulse in the extraction experiment is not decorative. Passive unforced oscillation of a linear mass-spring-damper determines ratios such as `k/m` and `c/m`; absolute mass is not observable without a known force or an equivalent scale. The small calibrated force pulse makes the mass identification physically meaningful.
 
