@@ -96,7 +96,7 @@ async function runExtraction(page, label, screenshots) {
   await page.waitForTimeout(1750);
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
-    await screenshot(page, `${label}-observing.png`);
+    summary.screenshots.push(await screenshot(page, `${label}-observing.png`));
   }
   await page.waitForSelector('[data-testid="extraction-results"]', { timeout: 9000 });
   await page.waitForTimeout(250);
@@ -105,10 +105,10 @@ async function runExtraction(page, label, screenshots) {
   const canvas = await readCanvasState(page, 'extraction-canvas');
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
-    await screenshot(page, `${label}-reconstruction.png`);
+    summary.screenshots.push(await screenshot(page, `${label}-reconstruction.png`));
     await page.locator('[data-testid="analysis-reveal"]').scrollIntoViewIfNeeded();
     await page.waitForTimeout(250);
-    await screenshot(page, `${label}-analysis.png`);
+    summary.screenshots.push(await screenshot(page, `${label}-analysis.png`));
   }
   return { rows, status, canvas };
 }
@@ -144,7 +144,7 @@ const summary = {
 const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 watchConsole(desktop, 'desktop');
 await desktop.goto(baseUrl, { waitUntil: 'networkidle' });
-await desktop.waitForTimeout(500);
+await desktop.waitForTimeout(2100);
 summary.screenshots.push(await screenshot(desktop, 'desktop-hero.png'));
 const heroBefore = await readCanvasState(desktop, 'drop-canvas');
 await desktop.waitForTimeout(850);
@@ -155,6 +155,31 @@ summary.hero = {
   stateDelta: distance(heroBefore.state, heroAfter.state),
 };
 assert(summary.hero.stateDelta > 0.01, `hero double pendulum did not integrate visibly (${summary.hero.stateDelta})`);
+
+const reduced = await browser.newPage({
+  viewport: { width: 1440, height: 900 },
+  reducedMotion: 'reduce',
+});
+watchConsole(reduced, 'reduced-motion');
+await reduced.goto(baseUrl, { waitUntil: 'networkidle' });
+await reduced.waitForTimeout(450);
+const reducedBefore = await readCanvasState(reduced, 'drop-canvas');
+await reduced.waitForTimeout(450);
+const reducedStill = await readCanvasState(reduced, 'drop-canvas');
+const reducedOptIn = reduced.getByRole('button', { name: 'set in motion' });
+assert(await reducedOptIn.isVisible(), 'reduced-motion opt-in control is not visible');
+assert(Math.abs(reducedStill.time - reducedBefore.time) < 0.001, `reduced-motion hero advanced before opt-in: ${reducedBefore.time} -> ${reducedStill.time}`);
+summary.screenshots.push(await screenshot(reduced, 'reduced-motion-hero.png'));
+await reducedOptIn.click();
+await reduced.waitForTimeout(650);
+const reducedAfterOptIn = await readCanvasState(reduced, 'drop-canvas');
+assert(reducedAfterOptIn.time > reducedBefore.time + 0.15, `reduced-motion opt-in did not start integration: ${reducedBefore.time} -> ${reducedAfterOptIn.time}`);
+summary.reducedMotion = {
+  beforeTime: reducedBefore.time,
+  stillTime: reducedStill.time,
+  afterOptInTime: reducedAfterOptIn.time,
+};
+await reduced.close();
 
 const firstExtraction = await runExtraction(desktop, 'desktop-extraction', true);
 assert(firstExtraction.rows.length === 3, `expected three extracted parameters, got ${firstExtraction.rows.length}`);
@@ -204,6 +229,23 @@ assert(summary.playground.deltas.stiffness > 0.15, `stiffness slider effect too 
 assert(summary.playground.deltas.mass > 0.15, `mass slider effect too small: ${summary.playground.deltas.mass}`);
 assert(summary.playground.deltas.damping > 0.12, `damping slider effect too small: ${summary.playground.deltas.damping}`);
 assert(summary.playground.deltas.gravity > 0.25, `gravity slider effect too small: ${summary.playground.deltas.gravity}`);
+
+const pauseToggle = desktop.getByRole('button', { name: 'pause motion' });
+await pauseToggle.click();
+await desktop.waitForTimeout(120);
+const pausedFirst = await readCanvasState(desktop, 'playground-canvas');
+await desktop.waitForTimeout(450);
+const pausedSecond = await readCanvasState(desktop, 'playground-canvas');
+assert(Math.abs(pausedSecond.time - pausedFirst.time) < 0.001, `playground pause did not stop integration: ${pausedFirst.time} -> ${pausedSecond.time}`);
+await desktop.getByRole('button', { name: 'run motion' }).click();
+await desktop.waitForTimeout(500);
+const resumed = await readCanvasState(desktop, 'playground-canvas');
+assert(resumed.time > pausedSecond.time + 0.15, `playground resume did not restart integration: ${pausedSecond.time} -> ${resumed.time}`);
+summary.playground.pause = {
+  pausedFirst,
+  pausedSecond,
+  resumed,
+};
 
 const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 watchConsole(mobile, 'mobile');
