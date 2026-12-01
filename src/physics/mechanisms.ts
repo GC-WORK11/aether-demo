@@ -317,7 +317,7 @@ export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
     id: 'cart-pole',
     name: 'cart-pole',
     shortName: 'balance',
-    initialState: [0, 0, 0.28, 0],
+    initialState: [0, 0, 0.12, 0],
     description: 'An uncontrolled inverted pole on a moving cart; it falls, then swings about the lower equilibrium.',
     derivatives: cartPoleDerivative,
   },

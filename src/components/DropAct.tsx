@@ -31,7 +31,7 @@ const HERO_VOICES: HeroVoice[] = [
       damping: 0.24,
       coupling: 0.006,
     },
-    prewarmSeconds: 2.8,
+    prewarmSeconds: 0.3,
   },
   {
     id: 'coupled-oscillators',
