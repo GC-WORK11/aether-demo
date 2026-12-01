@@ -106,7 +106,7 @@ export function DropAct() {
             </button>
           ))}
         </div>
-        {supportsDirectManipulation(voice.id) && <p className="hero-interaction-hint">drag the moving body</p>}
+        {supportsDirectManipulation(voice.id) && <p className="hero-interaction-hint">drag · arrow keys nudge</p>}
         {reducedMotion && !motionRequested && (
           <p className="reduced-motion-note">
             motion is paused because reduced motion is preferred ·{' '}
