@@ -90,6 +90,20 @@ describe('double pendulum equations', () => {
   });
 });
 
+function cartPoleEnergy(state: readonly number[], params: PhysicsParams): number {
+  const [, v, theta, omega] = state;
+  const poleMass = params.secondaryMass ?? 0.42;
+  const length = params.length ?? 0.72;
+  const centerLength = length / 2;
+  const inertia = (poleMass * length * length) / 3;
+  const kinetic =
+    0.5 * (params.mass + poleMass) * v * v +
+    poleMass * centerLength * Math.cos(theta) * v * omega +
+    0.5 * inertia * omega * omega;
+  const potential = poleMass * params.gravity * centerLength * Math.cos(theta);
+  return kinetic + potential;
+}
+
 describe('added mechanism dynamics', () => {
   it('lets a lightly displaced uncontrolled inverted pole fall without numerical blow-up', () => {
     const params: PhysicsParams = {
@@ -113,6 +127,26 @@ describe('added mechanism dynamics', () => {
     }
     expect(maxAbsTheta).toBeGreaterThan(1.2);
     expect(state.every(Number.isFinite)).toBe(true);
+  });
+
+  it('conserves cart-pole energy tightly when spring, damping, and drive are zero', () => {
+    const params: PhysicsParams = {
+      mass: 1.55,
+      secondaryMass: 0.42,
+      stiffness: 0,
+      damping: 0,
+      coupling: 0,
+      gravity: 9.81,
+      length: 0.72,
+    };
+    let state = [0, 0, 0.22, 0];
+    const initialEnergy = cartPoleEnergy(state, params);
+    const dt = 1 / 480;
+    for (let step = 0; step < 480; step += 1) {
+      state = rk4Step(state, step * dt, dt, (s, time) => cartPoleDerivative(s, time, params));
+    }
+    const finalEnergy = cartPoleEnergy(state, params);
+    expect(Math.abs((finalEnergy - initialEnergy) / initialEnergy)).toBeLessThan(1e-8);
   });
 
   it('exchanges motion between coupled oscillators without numerical blow-up', () => {
