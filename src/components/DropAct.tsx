@@ -38,6 +38,7 @@ export function DropAct() {
           paused={reducedMotion && !motionRequested}
           label="A chaotic double pendulum integrated live in the browser"
           trailLength={190}
+          prewarmSeconds={4.8}
           testId="drop-canvas"
         />
       </div>

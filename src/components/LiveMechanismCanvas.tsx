@@ -21,6 +21,7 @@ interface LiveMechanismCanvasProps {
   label: string;
   initialState?: number[];
   trailLength?: number;
+  prewarmSeconds?: number;
   testId?: string;
 }
 
@@ -54,6 +55,7 @@ export function LiveMechanismCanvas({
   label,
   initialState,
   trailLength = 150,
+  prewarmSeconds = 0,
   testId,
 }: LiveMechanismCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -63,6 +65,38 @@ export function LiveMechanismCanvas({
   useEffect(() => {
     paramsRef.current = params;
   }, [params]);
+
+  const createSimulation = useCallback((): SimulationMemory => {
+    const definition = MECHANISMS[mechanism];
+    const simulation: SimulationMemory = {
+      mechanism,
+      state: Array.from(initialState ?? definition.initialState),
+      t: 0,
+      trail: [],
+    };
+
+    const canvas = canvasRef.current;
+    const fixedDt = 1 / 240;
+    const prewarmSteps = Math.floor(Math.max(0, prewarmSeconds) / fixedDt);
+    const metrics = canvas && prewarmSteps > 0 ? prepareContext(canvas).metrics : null;
+    for (let step = 0; step < prewarmSteps; step += 1) {
+      simulation.state = rk4Step(simulation.state, simulation.t, fixedDt, (s, time) =>
+        definition.derivatives(s, time, paramsRef.current),
+      );
+      simulation.t += fixedDt;
+      if (metrics) {
+        const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height);
+        const lastPoint = simulation.trail[simulation.trail.length - 1];
+        if (!lastPoint || Math.hypot(endpoint.x - lastPoint.x, endpoint.y - lastPoint.y) > 1.3) {
+          simulation.trail.push(endpoint);
+          if (simulation.trail.length > trailLength) {
+            simulation.trail.shift();
+          }
+        }
+      }
+    }
+    return simulation;
+  }, [initialState, mechanism, prewarmSeconds, trailLength]);
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -78,15 +112,9 @@ export function LiveMechanismCanvas({
   }, [mechanism]);
 
   useEffect(() => {
-    const definition = MECHANISMS[mechanism];
-    simulationRef.current = {
-      mechanism,
-      state: Array.from(initialState ?? definition.initialState),
-      t: 0,
-      trail: [],
-    };
+    simulationRef.current = createSimulation();
     draw();
-  }, [draw, initialState, mechanism]);
+  }, [createSimulation, draw]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -96,12 +124,7 @@ export function LiveMechanismCanvas({
 
     const definition = MECHANISMS[mechanism];
     if (!simulationRef.current || simulationRef.current.mechanism !== mechanism) {
-      simulationRef.current = {
-        mechanism,
-        state: Array.from(initialState ?? definition.initialState),
-        t: 0,
-        trail: [],
-      };
+      simulationRef.current = createSimulation();
     }
 
     let animationFrame = 0;
@@ -152,7 +175,7 @@ export function LiveMechanismCanvas({
     }
     animationFrame = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [draw, initialState, mechanism, paused, timeScale, trailLength]);
+  }, [createSimulation, draw, mechanism, paused, timeScale, trailLength]);
 
   return (
     <canvas
