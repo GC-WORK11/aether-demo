@@ -17,6 +17,7 @@ import {
   percentError,
   pulseForce,
   type InverseResult,
+  type SpectrumBin,
   type TimedSample,
 } from '../physics/inverse';
 import { usePrefersReducedMotion } from './LiveMechanismCanvas';
@@ -268,6 +269,46 @@ function AutocorrelationPlot({ result }: { result: InverseResult }) {
   );
 }
 
+function LiveSpectrumPlot({ spectrum, dominantHz }: { spectrum: readonly SpectrumBin[]; dominantHz: number | null }) {
+  const width = 260;
+  const height = 58;
+  const left = 6;
+  const right = width - 6;
+  const bottom = height - 10;
+  const top = 8;
+  const bins = spectrum.filter((bin) => bin.frequency >= 0.12 && bin.frequency <= 4).slice(0, 72);
+  const maxMagnitude = Math.max(...bins.map((bin) => bin.magnitude), 1e-9);
+  if (bins.length < 4) {
+    return null;
+  }
+  const xFor = (frequency: number) => left + ((frequency - 0.12) / 3.88) * (right - left);
+  return (
+    <svg className="live-spectrum-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Live frequency spectrum forming">
+      <line x1={left} x2={right} y1={bottom} y2={bottom} className="plot-axis" />
+      {bins.map((bin) => {
+        const x = xFor(bin.frequency);
+        const barHeight = Math.max(1, (bin.magnitude / maxMagnitude) * (bottom - top));
+        return (
+          <line
+            key={bin.frequency}
+            x1={x}
+            x2={x}
+            y1={bottom}
+            y2={bottom - barHeight}
+            className="live-spectrum-bar"
+          />
+        );
+      })}
+      {dominantHz && dominantHz > 0.05 && (
+        <line x1={xFor(dominantHz)} x2={xFor(dominantHz)} y1={top - 2} y2={bottom} className="dominant-frequency" />
+      )}
+      <text x={left} y={height - 1} className="plot-label tiny-label">
+        frequency spectrum forming
+      </text>
+    </svg>
+  );
+}
+
 function ConvergencePlot({ entries, truth }: { entries: readonly ConvergenceEntry[]; truth: PhysicsParams }) {
   const width = 280;
   const height = 104;
@@ -398,6 +439,7 @@ export function ExtractionAct() {
   const [runId, setRunId] = useState(0);
   const [convergence, setConvergence] = useState<ConvergenceEntry[]>([]);
   const [liveFrequency, setLiveFrequency] = useState<number | null>(null);
+  const [liveSpectrum, setLiveSpectrum] = useState<SpectrumBin[]>([]);
   const reducedMotion = usePrefersReducedMotion();
 
   const startObservation = useCallback(() => {
@@ -406,6 +448,7 @@ export function ExtractionAct() {
     setProgress(0);
     setConvergence([]);
     setLiveFrequency(null);
+    setLiveSpectrum([]);
     setRunId((value) => value + 1);
     setPhase('observing');
     window.setTimeout(() => {
@@ -422,6 +465,7 @@ export function ExtractionAct() {
     setProgress(0);
     setConvergence([]);
     setLiveFrequency(null);
+    setLiveSpectrum([]);
     setPhase('idle');
   }, []);
 
@@ -461,7 +505,7 @@ export function ExtractionAct() {
       const truthDense: Array<{ t: number; x: number; v: number }> = [{ t: 0, x: 0, v: 0 }];
       const measuredSamples: TimedSample[] = [];
       const trail: Array<{ x: number; y: number }> = [];
-      let nextEstimateAt = 1.55;
+      let nextEstimateAt = 0.85;
       let currentLiveFrequency: number | null = null;
       let lastSpectrumSampleCount = 0;
       const rect = canvas.getBoundingClientRect();
@@ -498,16 +542,19 @@ export function ExtractionAct() {
           const spectrum = computeSpectrum(measuredSamples.map((sample) => sample.x), EXTRACTION_FPS);
           currentLiveFrequency = dominantSpectrumFrequency(spectrum);
           setLiveFrequency(currentLiveFrequency);
+          if (measuredSamples.length % 4 === 0) {
+            setLiveSpectrum(spectrum);
+          }
         }
 
-        if (t >= nextEstimateAt && measuredSamples.length >= 46 && !completed) {
+        if (t >= nextEstimateAt && measuredSamples.length >= 26 && !completed) {
           const partial = learnSpringDamper(
             measuredSamples.map((sample) => ({ ...sample })),
             EXTRACTION_FPS,
             EXTRACTION_PULSE,
           );
           setConvergence((entries) => [...entries, { t, result: partial }]);
-          nextEstimateAt += 0.8;
+          nextEstimateAt += 0.75;
         }
 
         const { ctx, metrics } = prepareContext(canvas);
@@ -555,6 +602,7 @@ export function ExtractionAct() {
           const inverse = learnSpringDamper(measuredSamples, EXTRACTION_FPS, EXTRACTION_PULSE);
           setConvergence((entries) => [...entries.filter((entry) => entry.t < EXTRACTION_DURATION_S - 0.2), { t, result: inverse }]);
           setLiveFrequency(inverse.frequency.combinedHz);
+          setLiveSpectrum(inverse.spectrum);
           setCapture(finishedCapture);
           setResult(inverse);
           setPhase('revealed');
@@ -678,6 +726,11 @@ export function ExtractionAct() {
             aria-label="Hidden spring-cart extraction experiment"
             data-testid="extraction-canvas"
           />
+          {phase === 'observing' && (
+            <div className="instrument-live-spectrum">
+              <LiveSpectrumPlot spectrum={liveSpectrum} dominantHz={liveFrequency} />
+            </div>
+          )}
           <div className="canvas-caption">
             <span>solid cart: observed mechanism</span>
             {phase === 'revealed' && <span>dashed cart: reconstruction</span>}
