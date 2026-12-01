@@ -44,6 +44,8 @@ export interface InverseResult {
   reconstruction: TimedSample[];
   rmse: number;
   relativeRmse: number;
+  fitConfidence: number;
+  sensitivity: ParameterEstimate;
   cost: number;
   iterations: number;
   converged: boolean;
@@ -209,6 +211,19 @@ function fftInPlace(real: Float64Array, imag: Float64Array): void {
 
 function mean(values: readonly number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+}
+
+function computeFitConfidence(samples: readonly { observed: number; reconstructed: number }[]): number {
+  if (samples.length < 2) {
+    return 0;
+  }
+  const center = mean(samples.map((sample) => sample.observed));
+  const variance = mean(samples.map((sample) => (sample.observed - center) ** 2));
+  if (variance < 1e-12) {
+    return 0;
+  }
+  const mse = mean(samples.map((sample) => (sample.observed - sample.reconstructed) ** 2));
+  return clamp(1 - mse / variance, 0, 1);
 }
 
 export function computeSpectrum(values: readonly number[], fps: number): SpectrumBin[] {
@@ -447,6 +462,55 @@ function evaluateCost(
   return { cost, model, residuals };
 }
 
+function computeJacobian(
+  times: readonly number[],
+  observed: readonly number[],
+  theta: readonly number[],
+  pulse: ForcePulse,
+  scale: number,
+  residualCount: number,
+): number[][] {
+  const epsilon = 1e-4;
+  const baseModel = simulateInverseModel(times, {
+    mass: Math.exp(theta[0]),
+    stiffness: Math.exp(theta[1]),
+    damping: Math.exp(theta[2]),
+  }, pulse);
+  const baseResiduals = baseModel.map((value, index) => (value - observed[index]) / scale);
+  const jacobian: number[][] = Array.from({ length: residualCount }, () => [0, 0, 0]);
+
+  for (let parameter = 0; parameter < 3; parameter += 1) {
+    const shifted = [...theta];
+    shifted[parameter] += epsilon;
+    const shiftedModel = simulateInverseModel(times, {
+      mass: Math.exp(shifted[0]),
+      stiffness: Math.exp(shifted[1]),
+      damping: Math.exp(shifted[2]),
+    }, pulse);
+    for (let row = 0; row < residualCount; row += 1) {
+      const shiftedResidual = (shiftedModel[row] - observed[row]) / scale;
+      jacobian[row][parameter] = (shiftedResidual - baseResiduals[row]) / epsilon;
+    }
+  }
+  return jacobian;
+}
+
+function normalMatrix(jacobian: readonly number[][]): number[][] {
+  const normal = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (const row of jacobian) {
+    for (let column = 0; column < 3; column += 1) {
+      for (let inner = 0; inner < 3; inner += 1) {
+        normal[column][inner] += row[column] * row[inner];
+      }
+    }
+  }
+  return normal;
+}
+
 function solve3(matrix: number[][], vector: number[]): number[] | null {
   const a = matrix.map((row, index) => [...row, vector[index]]);
   for (let column = 0; column < 3; column += 1) {
@@ -486,6 +550,50 @@ function solve3(matrix: number[][], vector: number[]): number[] | null {
   return x;
 }
 
+function inverse3(matrix: number[][]): number[][] | null {
+  const columns: number[][] = [];
+  for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
+    const unit = [0, 0, 0];
+    unit[columnIndex] = 1;
+    const column = solve3(matrix.map((row) => [...row]), unit);
+    if (!column) {
+      return null;
+    }
+    columns.push(column);
+  }
+  return [
+    [columns[0][0], columns[1][0], columns[2][0]],
+    [columns[0][1], columns[1][1], columns[2][1]],
+    [columns[0][2], columns[1][2], columns[2][2]],
+  ];
+}
+
+function estimateLogParameterSensitivity(
+  times: readonly number[],
+  observed: readonly number[],
+  theta: readonly number[],
+  pulse: ForcePulse,
+  scale: number,
+  cost: number,
+): ParameterEstimate {
+  const fallback = { mass: Number.POSITIVE_INFINITY, stiffness: Number.POSITIVE_INFINITY, damping: Number.POSITIVE_INFINITY };
+  const sampleCount = observed.length;
+  if (sampleCount <= 4) {
+    return fallback;
+  }
+  const jacobian = computeJacobian(times, observed, theta, pulse, scale, sampleCount);
+  const inverse = inverse3(normalMatrix(jacobian));
+  if (!inverse) {
+    return fallback;
+  }
+  const residualVariance = (cost * sampleCount) / (sampleCount - 3);
+  return {
+    mass: Math.sqrt(Math.max(0, inverse[0][0] * residualVariance)),
+    stiffness: Math.sqrt(Math.max(0, inverse[1][1] * residualVariance)),
+    damping: Math.sqrt(Math.max(0, inverse[2][2] * residualVariance)),
+  };
+}
+
 function clampTheta(theta: number[]): number[] {
   return [
     clamp(theta[0], Math.log(0.08), Math.log(12)),
@@ -504,6 +612,7 @@ function refineWithLevenberg(
   rmse: number;
   relativeRmse: number;
   residualSamples: Array<{ t: number; observed: number; reconstructed: number }>;
+  sensitivity: ParameterEstimate;
   iterations: number;
   converged: boolean;
 } {
@@ -606,6 +715,7 @@ function refineWithLevenberg(
     rmse,
     relativeRmse: rmse / scale,
     residualSamples,
+    sensitivity: estimateLogParameterSensitivity(times, observed, theta, pulse, scale, evaluation.cost),
     iterations,
     converged,
   };
@@ -669,6 +779,8 @@ export function learnSpringDamper(
     reconstruction,
     rmse: refinement.rmse,
     relativeRmse: refinement.relativeRmse,
+    fitConfidence: computeFitConfidence(refinement.residualSamples),
+    sensitivity: refinement.sensitivity,
     cost: refinement.cost,
     iterations: refinement.iterations,
     converged: refinement.converged,

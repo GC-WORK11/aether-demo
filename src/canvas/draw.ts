@@ -935,7 +935,12 @@ export function drawPhasePortrait(
   ctx.font = `${compact ? 8.5 : 9.5}px Inter, system-ui, sans-serif`;
   ctx.fillText('phase', outerX + 10, outerY + 11);
   ctx.fillText(labels.positionLabel, right - 4, outerY + plotHeight - 4);
-  ctx.fillText(labels.velocityLabel, outerX + 4, top - 3);
+  ctx.save();
+  ctx.translate(outerX + 8, (top + bottom) / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.fillText(labels.velocityLabel, 0, 0);
+  ctx.restore();
   ctx.restore();
 }
 

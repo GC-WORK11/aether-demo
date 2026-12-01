@@ -294,6 +294,47 @@ function ResidualPlot({ result }: { result: InverseResult }) {
   );
 }
 
+function FitTracePlot({ result }: { result: InverseResult }) {
+  const width = 280;
+  const height = 104;
+  const left = 10;
+  const right = width - 8;
+  const top = 23;
+  const bottom = height - 14;
+  const centerY = (top + bottom) / 2;
+  const samples = result.residualSamples;
+  if (samples.length < 2) {
+    return null;
+  }
+  const maxAbsMm = Math.max(
+    1,
+    ...samples.flatMap((sample) => [Math.abs(sample.observed) * 1000, Math.abs(sample.reconstructed) * 1000]),
+  );
+  const xFor = (t: number) => left + (t / EXTRACTION_DURATION_S) * (right - left);
+  const yFor = (meters: number) => centerY - ((meters * 1000) / maxAbsMm) * (bottom - top) * 0.46;
+  const traceFor = (key: 'observed' | 'reconstructed') =>
+    samples
+      .map((sample, index) => `${index === 0 ? 'M' : 'L'} ${xFor(sample.t).toFixed(2)} ${yFor(sample[key]).toFixed(2)}`)
+      .join(' ');
+
+  return (
+    <svg className="signal-plot fit-trace-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Observed and reconstructed displacement traces">
+      <line x1={left} x2={right} y1={centerY} y2={centerY} className="plot-axis" />
+      <path d={traceFor('observed')} className="observed-trace" />
+      <path d={traceFor('reconstructed')} className="reconstruction-trace" />
+      <text x={left} y="14" className="plot-label">
+        displacement · observed / reconstruction
+      </text>
+      <text x={right} y="14" textAnchor="end" className="plot-label">
+        ±{maxAbsMm.toFixed(0)} mm
+      </text>
+      <text x={left} y={height - 2} className="plot-label tiny-label">
+        solid observed · dashed reconstructed
+      </text>
+    </svg>
+  );
+}
+
 function AutocorrelationPlot({ result }: { result: InverseResult }) {
   const width = 280;
   const height = 104;
@@ -491,9 +532,14 @@ function formatError(estimated: number, truth: number): string {
   return `${percentError(estimated, truth).toFixed(2)}%`;
 }
 
+function formatSensitivity(value: number): string {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : 'unbounded';
+}
+
 function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsParams }) {
   const rows = [
     {
+      key: 'stiffness' as const,
       label: 'stiffness k',
       unit: 'N/m',
       learned: result.learned.stiffness,
@@ -501,6 +547,7 @@ function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsP
       digits: 2,
     },
     {
+      key: 'damping' as const,
       label: 'damping c',
       unit: 'N·s/m',
       learned: result.learned.damping,
@@ -508,6 +555,7 @@ function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsP
       digits: 3,
     },
     {
+      key: 'mass' as const,
       label: 'mass m',
       unit: 'kg',
       learned: result.learned.mass,
@@ -529,6 +577,7 @@ function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsP
           <span>{row.label}</span>
           <span>
             {row.learned.toFixed(row.digits)} <small>{row.unit}</small>
+            <small className="sensitivity-note">±{formatSensitivity(result.sensitivity[row.key])} local</small>
           </span>
           <span>
             {row.trueValue.toFixed(row.digits)} <small>{row.unit}</small>
@@ -536,6 +585,61 @@ function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsP
           <strong>{formatError(row.learned, row.trueValue)}</strong>
         </div>
       ))}
+    </div>
+  );
+}
+
+function formatFitConfidence(value: number): string {
+  const percent = value * 100;
+  return percent >= 99.995 ? '>99.99%' : `${percent.toFixed(2)}%`;
+}
+
+function DerivedMetrics({ result }: { result: InverseResult }) {
+  const learnedNaturalHz = Math.sqrt(result.learned.stiffness / result.learned.mass) / (2 * Math.PI);
+  const learnedDampingRatio = result.learned.damping / (2 * Math.sqrt(result.learned.stiffness * result.learned.mass));
+  const metrics = [
+    {
+      key: 'measured-frequency',
+      label: 'measured frequency',
+      value: `${result.frequency.combinedHz.toFixed(3)} Hz`,
+      note: 'decaying oscillation',
+    },
+    {
+      key: 'natural-frequency',
+      label: 'natural frequency',
+      value: `${learnedNaturalHz.toFixed(3)} Hz`,
+      note: 'undamped equivalent',
+    },
+    {
+      key: 'damping-ratio',
+      label: 'damping ratio ζ',
+      value: learnedDampingRatio.toFixed(4),
+      note: 'c / 2√km',
+    },
+    {
+      key: 'fit-confidence',
+      label: 'fit confidence',
+      value: formatFitConfidence(result.fitConfidence),
+      note: '1 − mse / variance',
+    },
+  ];
+
+  return (
+    <div className="derived-metrics" data-testid="derived-metrics">
+      {metrics.map((metric) => (
+        <div className="derived-metric" data-metric={metric.key} key={metric.key}>
+          <span>{metric.label}</span>
+          <strong>{metric.value}</strong>
+          <small>{metric.note}</small>
+        </div>
+      ))}
+      <p className="optimizer-note">
+        nonlinear refinement · {result.iterations} iterations ·{' '}
+        {result.converged ? 'converged' : 'iteration limit'} · {result.computationMs.toFixed(1)} ms
+      </p>
+      <p className="optimizer-note sensitivity-definition">
+        ± sensitivities are local 1σ in log parameters, from the final Jacobian
+      </p>
     </div>
   );
 }
@@ -874,12 +978,14 @@ export function ExtractionAct() {
           </div>
           <div className="analysis-grid">
             <div className="plot-pair">
+              <FitTracePlot result={result} />
               <SpectrumPlot result={result} />
               <AutocorrelationPlot result={result} />
               <ConvergencePlot entries={convergence} truth={truth} />
             </div>
             <div className="result-side">
               <ResultTable result={result} truth={truth} />
+              <DerivedMetrics result={result} />
               <ResidualPlot result={result} />
             </div>
           </div>

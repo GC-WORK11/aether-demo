@@ -7,7 +7,7 @@ No server, video upload, backend model, or hidden oracle is involved. Every mech
 ## What is in the page
 
 1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, driven suspension, and a projectile flying through quadratic air resistance.
-2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging in a dedicated readout with the live spectrum, provisional parameter errors, and error convergence, then estimates stiffness, damping, and mass, plots the observed-minus-reconstruction residual, and replays both motions together.
+2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging in a dedicated readout with the live spectrum, provisional parameter errors, and error convergence, then estimates stiffness, damping, and mass. The final view overlays observed and reconstructed displacement, plots the observed-minus-reconstruction residual, reports derived natural frequency, damping ratio, fit confidence, optimizer cost, iteration count, and local log-parameter sensitivities from the final Jacobian, and replays both motions together.
 3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. The six restrained mechanisms can also be grabbed and perturbed directly; the drag edits the live dynamical state rather than replaying an animation. A small phase portrait traces the actual integrated position/velocity state in real time. Preset scenarios include *the swing*, *the bridge*, *the clock*, *the paper plane*, and *the resonant road*.
 
 The projectile experiment uses the point-mass equations `m x¨ = -½ρC_dA|v|v_x` and `m y¨ = -mg - ½ρC_dA|v|v_y`. It is presented as a repeated throw so each flight remains a finite, honest initial-value problem; launch speed and angle apply to the next throw rather than retroactively editing the current one.
@@ -23,7 +23,8 @@ The browser implementation follows the spirit of AETHER's inverse-dynamics stage
 - peak amplitudes estimate the decay rate and seed the damping ratio;
 - a nonlinear least-squares trajectory fit refines `m`, `k`, and `c` in log-parameter space using the known force pulse and RK4 simulation;
 - the displayed errors are computed against the randomly selected hidden parameters for that run;
-- intermediate fits during the four-second observation are retained and drawn as a convergence plot.
+- intermediate fits during the four-second observation are retained and drawn as a convergence plot;
+- local one-sigma parameter sensitivities are estimated in log-parameter space from the final Jacobian and residual variance. They measure local identifiability of this clean browser experiment, not a guarantee about video noise.
 
 This idealized browser experiment is much cleaner than camera video, so its errors are normally small. For the full video pipeline, the source repository currently reports honest errors of **1.4% to 11.1%** on four ground-truth motions.
 

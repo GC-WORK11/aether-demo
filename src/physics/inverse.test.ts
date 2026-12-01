@@ -228,6 +228,11 @@ describe('inverse dynamics', () => {
       expect(percentError(result.learned.stiffness, truth.stiffness)).toBeLessThan(1.5);
       expect(percentError(result.learned.damping, truth.damping)).toBeLessThan(2.5);
       expect(result.relativeRmse).toBeLessThan(0.02);
+      for (const sensitivity of Object.values(result.sensitivity)) {
+        expect(Number.isFinite(sensitivity)).toBe(true);
+        expect(sensitivity).toBeGreaterThan(0);
+        expect(sensitivity).toBeLessThan(0.05);
+      }
       expect(result.residualSamples).toHaveLength(Math.floor(EXTRACTION_DURATION_S * EXTRACTION_FPS) + 1);
     }
   });

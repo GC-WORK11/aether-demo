@@ -180,6 +180,13 @@ p {
   font-weight: 600;
 }
 
+.hero-interaction-hint {
+  margin: 0.65rem 0 0;
+  color: rgba(79, 111, 67, 0.76);
+  font-size: 0.76rem;
+  letter-spacing: 0.015em;
+}
+
 .instrument {
   position: relative;
   overflow: hidden;
@@ -481,6 +488,24 @@ input[type='range']:focus-visible {
   stroke-linejoin: round;
 }
 
+.observed-trace,
+.reconstruction-trace {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.observed-trace {
+  stroke: rgba(217, 130, 91, 0.74);
+  stroke-width: 1.7;
+}
+
+.reconstruction-trace {
+  stroke: rgba(79, 111, 67, 0.76);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.45;
+}
+
 .plot-label {
   fill: rgba(45, 41, 36, 0.62);
   font-family: var(--sans);
@@ -525,6 +550,15 @@ input[type='range']:focus-visible {
   font-size: 0.72em;
 }
 
+.sensitivity-note {
+  display: block;
+  margin-block-start: 0.16rem;
+  color: rgba(79, 111, 67, 0.62);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
 .result-row strong {
   color: var(--leaf-deep);
   font-weight: 600;
@@ -542,6 +576,47 @@ input[type='range']:focus-visible {
 .result-head span:first-child {
   color: inherit;
   font-weight: inherit;
+}
+
+.derived-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem 1rem;
+  padding-block: 0.85rem 0.65rem;
+  border-block: 1px solid rgba(45, 41, 36, 0.12);
+}
+
+.derived-metric {
+  display: grid;
+  gap: 0.1rem;
+  min-inline-size: 0;
+}
+
+.derived-metric span {
+  color: rgba(45, 41, 36, 0.5);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.derived-metric strong {
+  color: var(--leaf-deep);
+  font-size: clamp(0.98rem, 1.4vw, 1.12rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+}
+
+.derived-metric small,
+.optimizer-note {
+  color: rgba(45, 41, 36, 0.47);
+  font-size: 0.69rem;
+}
+
+.optimizer-note {
+  grid-column: 1 / -1;
+  margin: 0.15rem 0 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .reference-note {

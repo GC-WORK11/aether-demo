@@ -305,7 +305,19 @@ for (const row of firstExtraction.rows) {
   assert(row.errorPercent < 3, `${row.parameter} extraction error unusually high: ${row.errorPercent}%`);
 }
 assert(/fit rmse [\d.]+ mm · computed in [\d.]+ ms/.test(firstExtraction.status), `unexpected extraction status: ${firstExtraction.status}`);
-assert((await desktop.locator('.signal-plot').count()) === 4, 'spectrum, autocorrelation, convergence, and residual plots are not all visible');
+assert((await desktop.locator('.signal-plot').count()) === 5, 'fit trace, spectrum, autocorrelation, convergence, and residual plots are not all visible');
+assert((await desktop.locator('.fit-trace-plot path').count()) === 2, 'fit trace does not contain observed and reconstructed paths');
+const fitConfidence = numeric(await desktop.locator('[data-metric="fit-confidence"] strong').innerText());
+const measuredFrequencyText = await desktop.locator('[data-metric="measured-frequency"] strong').innerText();
+assert(fitConfidence > 99, `fit confidence implausibly low for clean rendered extraction: ${fitConfidence}`);
+assert(/Hz/.test(measuredFrequencyText), `derived measured frequency missing: ${measuredFrequencyText}`);
+assert((await desktop.locator('.optimizer-note').first().innerText()).includes('iterations'), 'optimizer iteration transparency is missing');
+const sensitivityNotes = await desktop.locator('.sensitivity-note').allInnerTexts();
+assert(sensitivityNotes.length === 3, 'parameter sensitivity notes are incomplete');
+for (const note of sensitivityNotes) {
+  const sensitivityPercent = numeric(note);
+  assert(sensitivityPercent > 0 && sensitivityPercent < 2, `implausible local sensitivity: ${note}`);
+}
 
 await desktop.getByRole('button', { name: 'new hidden mechanism' }).click();
 await desktop.waitForFunction(() =>
