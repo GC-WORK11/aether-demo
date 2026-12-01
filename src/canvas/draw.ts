@@ -451,6 +451,234 @@ export function drawDoublePendulum(
   circle(ctx, position.x2, position.y2, baseRadius, palette.terracotta);
 }
 
+export function cartPolePositions(
+  state: readonly number[],
+  width: number,
+  height: number,
+  poleLength = 0.72,
+): { cartX: number; cartY: number; endX: number; endY: number; scale: number } {
+  const [x, , theta] = state;
+  const scale = Math.max(135, Math.min(width * 0.32, height * 0.56, 310));
+  const cartX = width * 0.5 + x * scale;
+  const cartY = height * 0.64;
+  const length = poleLength * scale;
+  return {
+    cartX,
+    cartY,
+    endX: cartX + Math.sin(theta) * length,
+    endY: cartY - Math.cos(theta) * length,
+    scale,
+  };
+}
+
+export function drawCartPole(
+  ctx: CanvasRenderingContext2D,
+  state: readonly number[],
+  width: number,
+  height: number,
+  options: { trail?: Array<{ x: number; y: number }>; poleLength?: number } = {},
+): void {
+  const position = cartPolePositions(state, width, height, options.poleLength);
+  const cartWidth = Math.max(58, Math.min(width * 0.11, 96));
+  const cartHeight = Math.max(34, Math.min(height * 0.085, 54));
+  const railY = position.cartY + cartHeight * 0.68;
+  const anchorX = width * 0.11;
+
+  strokePath(ctx, palette.inkFaint, 2.2, () => {
+    ctx.moveTo(width * 0.07, railY);
+    ctx.lineTo(width * 0.93, railY);
+  });
+  for (let tick = 0; tick < 20; tick += 1) {
+    const x = width * 0.08 + (width * 0.84 * tick) / 19;
+    strokePath(ctx, 'rgba(45, 41, 36, 0.1)', 1.1, () => {
+      ctx.moveTo(x, railY);
+      ctx.lineTo(x - 4, railY + 7);
+    });
+  }
+
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(217, 130, 91, ALPHA)', 4.8);
+  }
+
+  circle(ctx, anchorX, position.cartY - 4, 7, palette.leaf, 'rgba(45,41,36,0.28)', 1.2);
+  drawSpring(
+    ctx,
+    anchorX + 7,
+    position.cartY - 4,
+    position.cartX - cartWidth * 0.5,
+    position.cartY - 4,
+    8,
+    Math.max(7, height * 0.018),
+    'rgba(112, 139, 95, 0.76)',
+    3,
+  );
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(78, 53, 31, 0.2)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 7;
+  ctx.fillStyle = palette.cream;
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.35)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(position.cartX - cartWidth / 2, position.cartY - cartHeight / 2, cartWidth, cartHeight, 13);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.stroke();
+  ctx.restore();
+
+  strokePath(ctx, palette.ink, Math.max(4.2, width * 0.005), () => {
+    ctx.moveTo(position.cartX, position.cartY - cartHeight * 0.18);
+    ctx.lineTo(position.endX, position.endY);
+  });
+  circle(ctx, position.cartX, position.cartY - cartHeight * 0.18, 7, palette.leaf);
+  circle(ctx, position.endX, position.endY, Math.max(15, Math.min(width, height) * 0.038), palette.terracotta);
+}
+
+export function coupledPositions(
+  state: readonly number[],
+  width: number,
+  height: number,
+): { x1: number; x2: number; y: number; scale: number } {
+  const scale = Math.max(105, Math.min(width * 0.28, 250));
+  return {
+    x1: width * 0.35 + state[0] * scale,
+    x2: width * 0.65 + state[2] * scale,
+    y: height * 0.56,
+    scale,
+  };
+}
+
+export function drawCoupledOscillators(
+  ctx: CanvasRenderingContext2D,
+  state: readonly number[],
+  width: number,
+  height: number,
+  options: { trail?: Array<{ x: number; y: number }> } = {},
+): void {
+  const position = coupledPositions(state, width, height);
+  const cartWidth = Math.max(44, Math.min(width * 0.075, 72));
+  const cartHeight = Math.max(30, Math.min(height * 0.076, 46));
+  const railY = position.y + cartHeight * 0.74;
+  const leftAnchor = width * 0.1;
+  const rightAnchor = width * 0.9;
+
+  strokePath(ctx, palette.inkFaint, 2.1, () => {
+    ctx.moveTo(width * 0.07, railY);
+    ctx.lineTo(width * 0.93, railY);
+  });
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(112, 139, 95, ALPHA)', 4.2);
+  }
+
+  circle(ctx, leftAnchor, position.y, 6.5, palette.leaf, 'rgba(45,41,36,0.25)', 1.1);
+  circle(ctx, rightAnchor, position.y, 6.5, palette.leaf, 'rgba(45,41,36,0.25)', 1.1);
+  drawSpring(ctx, leftAnchor + 7, position.y, position.x1 - cartWidth / 2, position.y, 7, 8, palette.terracotta, 2.7);
+  drawSpring(ctx, position.x1 + cartWidth / 2, position.y, position.x2 - cartWidth / 2, position.y, 8, 10, palette.gold, 3.1);
+  drawSpring(ctx, position.x2 + cartWidth / 2, position.y, rightAnchor - 7, position.y, 7, 8, palette.terracotta, 2.7);
+
+  for (const [x, color] of [
+    [position.x1, palette.leaf],
+    [position.x2, palette.terracotta],
+  ] as const) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(78, 53, 31, 0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = palette.cream;
+    ctx.strokeStyle = 'rgba(45, 41, 36, 0.34)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - cartWidth / 2, position.y - cartHeight / 2, cartWidth, cartHeight, 12);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, position.y, Math.min(7, cartHeight * 0.2), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export function suspensionPosition(
+  state: readonly number[],
+  width: number,
+  height: number,
+  driveAmplitude = 0.045,
+  driveFrequency = 1.05,
+): { massX: number; massY: number; baseY: number; scale: number } {
+  const [x, , phase] = state;
+  const scale = Math.max(190, Math.min(height * 0.72, width * 0.72, 360));
+  const base = driveAmplitude * Math.sin(2 * Math.PI * driveFrequency * phase);
+  return {
+    massX: width * 0.5,
+    massY: height * 0.38 - x * scale,
+    baseY: height * 0.78 - base * scale,
+    scale,
+  };
+}
+
+export function drawSuspension(
+  ctx: CanvasRenderingContext2D,
+  state: readonly number[],
+  width: number,
+  height: number,
+  options: { trail?: Array<{ x: number; y: number }>; driveAmplitude?: number; driveFrequency?: number } = {},
+): void {
+  const position = suspensionPosition(state, width, height, options.driveAmplitude, options.driveFrequency);
+  const massWidth = Math.max(72, Math.min(width * 0.16, 124));
+  const massHeight = Math.max(42, Math.min(height * 0.105, 68));
+
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(217, 130, 91, ALPHA)', 4.4);
+  }
+
+  strokePath(ctx, 'rgba(45, 41, 36, 0.12)', 2, () => {
+    ctx.moveTo(width * 0.2, height * 0.78);
+    ctx.lineTo(width * 0.8, height * 0.78);
+  });
+  strokePath(ctx, palette.inkFaint, 5, () => {
+    ctx.moveTo(position.massX, position.baseY);
+    ctx.lineTo(position.massX, position.baseY + 24);
+  });
+  circle(ctx, position.massX, position.baseY + 28, 18, 'rgba(112,139,95,0.26)', palette.leafDeep, 2);
+
+  drawSpring(
+    ctx,
+    position.massX,
+    position.baseY,
+    position.massX,
+    position.massY + massHeight * 0.5,
+    8,
+    Math.max(9, width * 0.018),
+    palette.terracotta,
+    3.4,
+  );
+  strokePath(ctx, 'rgba(112, 139, 95, 0.5)', 5, () => {
+    ctx.moveTo(position.massX + massWidth * 0.34, position.baseY);
+    ctx.lineTo(position.massX + massWidth * 0.34, position.massY + massHeight * 0.48);
+  });
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(78, 53, 31, 0.2)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 7;
+  ctx.fillStyle = palette.cream;
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.35)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(position.massX - massWidth / 2, position.massY - massHeight / 2, massWidth, massHeight, 15);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.stroke();
+  ctx.fillStyle = palette.terracotta;
+  ctx.beginPath();
+  ctx.arc(position.massX, position.massY, Math.min(9, massHeight * 0.2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawMechanism(
   ctx: CanvasRenderingContext2D,
   mechanism: MechanismId,
@@ -458,13 +686,24 @@ export function drawMechanism(
   width: number,
   height: number,
   trail?: Array<{ x: number; y: number }>,
+  params?: { length?: number; driveAmplitude?: number; driveFrequency?: number },
 ): void {
   if (mechanism === 'spring-cart') {
     drawSpringCart(ctx, state[0], width, height, { trail });
   } else if (mechanism === 'pendulum') {
     drawPendulum(ctx, state[0], width, height, { trail });
-  } else {
+  } else if (mechanism === 'double-pendulum') {
     drawDoublePendulum(ctx, state, width, height, { trail });
+  } else if (mechanism === 'cart-pole') {
+    drawCartPole(ctx, state, width, height, { trail, poleLength: params?.length });
+  } else if (mechanism === 'coupled-oscillators') {
+    drawCoupledOscillators(ctx, state, width, height, { trail });
+  } else {
+    drawSuspension(ctx, state, width, height, {
+      trail,
+      driveAmplitude: params?.driveAmplitude,
+      driveFrequency: params?.driveFrequency,
+    });
   }
 }
 
@@ -482,6 +721,18 @@ export function mechanismEndPoint(
     const position = pendulumPosition(state[0], width, height);
     return { x: position.bobX, y: position.bobY };
   }
-  const position = doublePendulumPositions(state, width, height);
-  return { x: position.x2, y: position.y2 };
+  if (mechanism === 'double-pendulum') {
+    const position = doublePendulumPositions(state, width, height);
+    return { x: position.x2, y: position.y2 };
+  }
+  if (mechanism === 'cart-pole') {
+    const position = cartPolePositions(state, width, height);
+    return { x: position.endX, y: position.endY };
+  }
+  if (mechanism === 'coupled-oscillators') {
+    const position = coupledPositions(state, width, height);
+    return { x: position.x2, y: position.y - 28 };
+  }
+  const position = suspensionPosition(state, width, height);
+  return { x: position.massX + 34, y: position.massY };
 }

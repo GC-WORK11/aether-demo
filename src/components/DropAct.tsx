@@ -1,19 +1,67 @@
 import { useMemo, useState } from 'react';
-import { DEFAULT_PARAMS } from '../physics/mechanisms';
+import { DEFAULT_PARAMS, MECHANISMS, type MechanismId, type PhysicsParams } from '../physics/mechanisms';
 import { LiveMechanismCanvas, usePrefersReducedMotion } from './LiveMechanismCanvas';
 
-export function DropAct() {
-  const reducedMotion = usePrefersReducedMotion();
-  const [motionRequested, setMotionRequested] = useState(false);
-  const heroParams = useMemo(
-    () => ({
+interface HeroVoice {
+  id: MechanismId;
+  label: string;
+  params: PhysicsParams;
+  prewarmSeconds: number;
+}
+
+const HERO_VOICES: HeroVoice[] = [
+  {
+    id: 'double-pendulum',
+    label: 'chaos',
+    params: {
       ...DEFAULT_PARAMS['double-pendulum'],
       mass: 1.35,
       stiffness: 0,
       damping: 0,
       gravity: 9.81,
-    }),
-    [],
+    },
+    prewarmSeconds: 4.8,
+  },
+  {
+    id: 'cart-pole',
+    label: 'balance',
+    params: {
+      ...DEFAULT_PARAMS['cart-pole'],
+      stiffness: 4.2,
+      damping: 0.24,
+      coupling: 0.006,
+    },
+    prewarmSeconds: 2.8,
+  },
+  {
+    id: 'coupled-oscillators',
+    label: 'exchange',
+    params: {
+      ...DEFAULT_PARAMS['coupled-oscillators'],
+      damping: 0.12,
+      coupling: 10.5,
+    },
+    prewarmSeconds: 3.8,
+  },
+  {
+    id: 'suspension',
+    label: 'road',
+    params: {
+      ...DEFAULT_PARAMS.suspension,
+      driveAmplitude: 0.055,
+      driveFrequency: 0.92,
+    },
+    prewarmSeconds: 3.4,
+  },
+];
+
+export function DropAct() {
+  const reducedMotion = usePrefersReducedMotion();
+  const [motionRequested, setMotionRequested] = useState(false);
+  const [voiceId, setVoiceId] = useState<MechanismId>('double-pendulum');
+  const voice = useMemo(
+    () => HERO_VOICES.find((candidate) => candidate.id === voiceId) ?? HERO_VOICES[0],
+    [voiceId],
   );
 
   return (
@@ -22,6 +70,20 @@ export function DropAct() {
         <p className="eyebrow">aether</p>
         <h1 id="drop-title">Physics intelligence from motion.</h1>
         <p className="quiet-line">This is physics, computed live.</p>
+        <div className="hero-voices" role="group" aria-label="Opening mechanism">
+          {HERO_VOICES.map((candidate) => (
+            <button
+              key={candidate.id}
+              type="button"
+              className={candidate.id === voice.id ? 'selected' : ''}
+              aria-pressed={candidate.id === voice.id}
+              onClick={() => setVoiceId(candidate.id)}
+              data-hero-voice={candidate.id}
+            >
+              {candidate.label}
+            </button>
+          ))}
+        </div>
         {reducedMotion && !motionRequested && (
           <p className="reduced-motion-note">
             motion is paused because reduced motion is preferred ·{' '}
@@ -33,12 +95,12 @@ export function DropAct() {
       </div>
       <div className="drop-instrument">
         <LiveMechanismCanvas
-          mechanism="double-pendulum"
-          params={heroParams}
+          mechanism={voice.id}
+          params={voice.params}
           paused={reducedMotion && !motionRequested}
-          label="A chaotic double pendulum integrated live in the browser"
-          trailLength={190}
-          prewarmSeconds={4.8}
+          label={`A live ${MECHANISMS[voice.id].name} integrated in the browser`}
+          trailLength={voice.id === 'double-pendulum' ? 190 : 150}
+          prewarmSeconds={voice.prewarmSeconds}
           testId="drop-canvas"
         />
       </div>

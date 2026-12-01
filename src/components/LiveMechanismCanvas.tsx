@@ -106,7 +106,7 @@ export function LiveMechanismCanvas({
     }
     const { ctx, metrics } = prepareContext(canvas);
     clearCanvas(ctx, metrics.width, metrics.height);
-    drawMechanism(ctx, mechanism, simulation.state, metrics.width, metrics.height, simulation.trail);
+    drawMechanism(ctx, mechanism, simulation.state, metrics.width, metrics.height, simulation.trail, paramsRef.current);
     canvas.dataset.state = simulation.state.map((value) => value.toFixed(6)).join(',');
     canvas.dataset.time = simulation.t.toFixed(4);
   }, [mechanism]);

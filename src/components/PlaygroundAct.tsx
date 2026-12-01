@@ -17,62 +17,173 @@ interface SliderSpec {
   max: number;
   step: number;
   digits: number;
-  disabled?: boolean;
   note?: string;
 }
 
-const MECHANISM_ORDER: MechanismId[] = ['spring-cart', 'pendulum', 'double-pendulum'];
+interface Scenario {
+  id: string;
+  label: string;
+  mechanism: MechanismId;
+  params: PhysicsParams;
+  initialState: number[];
+}
 
-function sliderSpecs(mechanism: MechanismId): SliderSpec[] {
-  const rotational = mechanism !== 'spring-cart';
+const MECHANISM_ORDER: MechanismId[] = [
+  'spring-cart',
+  'pendulum',
+  'double-pendulum',
+  'cart-pole',
+  'coupled-oscillators',
+  'suspension',
+];
+
+function spec(
+  key: ParamKey,
+  label: string,
+  unit: string,
+  min: number,
+  max: number,
+  step: number,
+  digits: number,
+  note?: string,
+): SliderSpec {
+  return { key, label, unit, min, max, step, digits, note };
+}
+
+function driveSpecs(forceUnits: boolean): SliderSpec[] {
   return [
-    {
-      key: 'stiffness',
-      label: rotational ? 'hinge stiffness' : 'spring stiffness',
-      unit: rotational ? 'N·m/rad' : 'N/m',
-      min: mechanism === 'spring-cart' ? 4 : 0,
-      max: mechanism === 'spring-cart' ? 82 : mechanism === 'pendulum' ? 0.8 : 0.45,
-      step: mechanism === 'spring-cart' ? 0.1 : 0.005,
-      digits: mechanism === 'spring-cart' ? 1 : 3,
-    },
-    {
-      key: 'damping',
-      label: rotational ? 'joint damping' : 'damper',
-      unit: rotational ? 'N·m·s/rad' : 'N·s/m',
-      min: mechanism === 'spring-cart' ? 0.02 : 0,
-      max: mechanism === 'spring-cart' ? 5 : mechanism === 'pendulum' ? 0.24 : 0.09,
-      step: mechanism === 'spring-cart' ? 0.01 : 0.001,
-      digits: mechanism === 'spring-cart' ? 2 : 3,
-    },
-    {
-      key: 'mass',
-      label: mechanism === 'double-pendulum' ? 'first mass' : 'mass',
-      unit: 'kg',
-      min: 0.45,
-      max: 3.2,
-      step: 0.01,
-      digits: 2,
-    },
-    {
-      key: 'gravity',
-      label: 'gravity',
-      unit: 'm/s²',
-      min: 1.62,
-      max: 24.79,
-      step: 0.01,
-      digits: 2,
-      disabled: mechanism === 'spring-cart',
-      note:
-        mechanism === 'spring-cart'
-          ? 'perpendicular to this ideal horizontal rail, so absent from the equation'
-          : undefined,
-    },
+    spec(
+      'driveAmplitude',
+      'drive amplitude',
+      forceUnits ? 'N' : 'm',
+      0,
+      forceUnits ? 14 : 0.12,
+      forceUnits ? 0.05 : 0.001,
+      forceUnits ? 2 : 3,
+    ),
+    spec('driveFrequency', 'drive frequency', 'Hz', 0.15, 2.4, 0.01, 2),
   ];
 }
+
+function sliderSpecs(mechanism: MechanismId): SliderSpec[] {
+  if (mechanism === 'spring-cart') {
+    return [
+      spec('stiffness', 'spring stiffness', 'N/m', 4, 82, 0.1, 1),
+      spec('damping', 'damper', 'N·s/m', 0.02, 5, 0.01, 2),
+      spec('mass', 'mass', 'kg', 0.45, 3.2, 0.01, 2),
+      ...driveSpecs(true),
+    ];
+  }
+  if (mechanism === 'pendulum') {
+    return [
+      spec('stiffness', 'hinge stiffness', 'N·m/rad', 0, 0.8, 0.005, 3),
+      spec('damping', 'hinge damping', 'N·m·s/rad', 0, 0.24, 0.001, 3),
+      spec('mass', 'mass', 'kg', 0.45, 3.2, 0.01, 2),
+      spec('length', 'length', 'm', 0.45, 1.25, 0.005, 3),
+      spec('gravity', 'gravity', 'm/s²', 1.62, 24.79, 0.01, 2),
+    ];
+  }
+  if (mechanism === 'double-pendulum') {
+    return [
+      spec('stiffness', 'hinge stiffness', 'N·m/rad', 0, 0.45, 0.005, 3),
+      spec('damping', 'joint damping', 'N·m·s/rad', 0, 0.09, 0.001, 3),
+      spec('mass', 'first mass', 'kg', 0.45, 3.2, 0.01, 2),
+      spec('secondaryMass', 'second mass', 'kg', 0.2, 2.4, 0.01, 2),
+      spec('gravity', 'gravity', 'm/s²', 1.62, 24.79, 0.01, 2),
+    ];
+  }
+  if (mechanism === 'cart-pole') {
+    return [
+      spec('mass', 'cart mass', 'kg', 0.55, 3.4, 0.01, 2),
+      spec('secondaryMass', 'pole mass', 'kg', 0.1, 1.2, 0.01, 2),
+      spec('length', 'pole length', 'm', 0.35, 1.1, 0.005, 3),
+      spec('stiffness', 'cart spring', 'N/m', 0, 20, 0.05, 2),
+      spec('damping', 'cart damping', 'N·s/m', 0.02, 2.4, 0.01, 2),
+      spec('coupling', 'pivot friction', 'N·m·s/rad', 0, 0.12, 0.001, 3),
+      spec('gravity', 'gravity', 'm/s²', 1.62, 24.79, 0.01, 2),
+      ...driveSpecs(true),
+    ];
+  }
+  if (mechanism === 'coupled-oscillators') {
+    return [
+      spec('stiffness', 'anchor springs', 'N/m', 4, 70, 0.1, 1),
+      spec('coupling', 'coupling spring', 'N/m', 0, 46, 0.1, 1),
+      spec('damping', 'dampers', 'N·s/m', 0.02, 4, 0.01, 2),
+      spec('mass', 'first mass', 'kg', 0.45, 3.2, 0.01, 2),
+      spec('secondaryMass', 'second mass', 'kg', 0.45, 3.2, 0.01, 2),
+      ...driveSpecs(true),
+    ];
+  }
+  return [
+    spec('stiffness', 'suspension spring', 'N/m', 12, 150, 0.5, 1),
+    spec('damping', 'shock absorber', 'N·s/m', 0.2, 12, 0.05, 2),
+    spec('mass', 'suspended mass', 'kg', 0.6, 4.5, 0.01, 2),
+    ...driveSpecs(false),
+  ];
+}
+
+function initialStateMap(): Record<MechanismId, number[]> {
+  return {
+    'spring-cart': [...MECHANISMS['spring-cart'].initialState],
+    pendulum: [...MECHANISMS.pendulum.initialState],
+    'double-pendulum': [...MECHANISMS['double-pendulum'].initialState],
+    'cart-pole': [...MECHANISMS['cart-pole'].initialState],
+    'coupled-oscillators': [...MECHANISMS['coupled-oscillators'].initialState],
+    suspension: [...MECHANISMS.suspension.initialState],
+  };
+}
+
+const SCENARIOS: Scenario[] = [
+  {
+    id: 'swing',
+    label: 'the swing',
+    mechanism: 'pendulum',
+    params: {
+      ...DEFAULT_PARAMS.pendulum,
+      stiffness: 0.018,
+      damping: 0.006,
+      mass: 1.05,
+      length: 1.05,
+      gravity: 9.81,
+    },
+    initialState: [1.18, 0],
+  },
+  {
+    id: 'bridge',
+    label: 'the bridge',
+    mechanism: 'coupled-oscillators',
+    params: {
+      ...DEFAULT_PARAMS['coupled-oscillators'],
+      stiffness: 18,
+      coupling: 7.5,
+      damping: 0.14,
+      mass: 1.35,
+      secondaryMass: 1.75,
+      driveAmplitude: 2.4,
+      driveFrequency: 0.72,
+    },
+    initialState: [0, 0, 0, 0],
+  },
+  {
+    id: 'clock',
+    label: 'the clock',
+    mechanism: 'pendulum',
+    params: {
+      ...DEFAULT_PARAMS.pendulum,
+      stiffness: 0.026,
+      damping: 0.003,
+      mass: 1.4,
+      length: 0.86,
+      gravity: 9.81,
+    },
+    initialState: [0.22, 0],
+  },
+];
 
 export function PlaygroundAct() {
   const [mechanism, setMechanism] = useState<MechanismId>('pendulum');
   const [paramsByMechanism, setParamsByMechanism] = useState<Record<MechanismId, PhysicsParams>>(DEFAULT_PARAMS);
+  const [initialStates, setInitialStates] = useState<Record<MechanismId, number[]>>(initialStateMap);
   const [resetIndex, setResetIndex] = useState(0);
   const [motionRunning, setMotionRunning] = useState(
     () => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -80,8 +191,8 @@ export function PlaygroundAct() {
   const params = paramsByMechanism[mechanism];
   const specs = sliderSpecs(mechanism);
   const initialState = useMemo(
-    () => [...MECHANISMS[mechanism].initialState],
-    [mechanism, resetIndex],
+    () => [...initialStates[mechanism]],
+    [initialStates, mechanism, resetIndex],
   );
 
   const updateParam = (key: ParamKey, value: number) => {
@@ -94,7 +205,25 @@ export function PlaygroundAct() {
     }));
   };
 
+  const applyScenario = (scenario: Scenario) => {
+    setMechanism(scenario.mechanism);
+    setParamsByMechanism((current) => ({
+      ...current,
+      [scenario.mechanism]: { ...scenario.params },
+    }));
+    setInitialStates((current) => ({
+      ...current,
+      [scenario.mechanism]: [...scenario.initialState],
+    }));
+    setResetIndex((value) => value + 1);
+    setMotionRunning(true);
+  };
+
   const resetMechanism = () => {
+    setInitialStates((current) => ({
+      ...current,
+      [mechanism]: [...MECHANISMS[mechanism].initialState],
+    }));
     setResetIndex((value) => value + 1);
   };
 
@@ -140,28 +269,46 @@ export function PlaygroundAct() {
             ))}
           </div>
 
+          <div className="scenario-block">
+            <p className="slider-label">scenarios</p>
+            <div className="mechanism-picker scenario-picker" role="group" aria-label="Preset scenarios">
+              {SCENARIOS.map((scenario) => (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  onClick={() => applyScenario(scenario)}
+                  data-scenario={scenario.id}
+                >
+                  {scenario.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="sliders">
-            {specs.map((spec) => (
-              <label className={`slider-row ${spec.disabled ? 'disabled' : ''}`} key={spec.key} data-param={spec.key}>
-                <span className="slider-meta">
-                  <span>{spec.label}</span>
-                  <output data-testid={`${spec.key}-value`}>
-                    {params[spec.key].toFixed(spec.digits)} <small>{spec.unit}</small>
-                  </output>
-                </span>
-                <input
-                  type="range"
-                  min={spec.min}
-                  max={spec.max}
-                  step={spec.step}
-                  value={params[spec.key]}
-                  disabled={spec.disabled}
-                  onChange={(event) => updateParam(spec.key, Number(event.target.value))}
-                  aria-label={`${spec.label} in ${spec.unit}`}
-                />
-                {spec.note && <span className="slider-note">{spec.note}</span>}
-              </label>
-            ))}
+            {specs.map((specification) => {
+              const value = params[specification.key] ?? specification.min;
+              return (
+                <label className="slider-row" key={specification.key} data-param={specification.key}>
+                  <span className="slider-meta">
+                    <span>{specification.label}</span>
+                    <output data-testid={`${specification.key}-value`}>
+                      {value.toFixed(specification.digits)} <small>{specification.unit}</small>
+                    </output>
+                  </span>
+                  <input
+                    type="range"
+                    min={specification.min}
+                    max={specification.max}
+                    step={specification.step}
+                    value={value}
+                    onChange={(event) => updateParam(specification.key, Number(event.target.value))}
+                    aria-label={`${specification.label} in ${specification.unit}`}
+                  />
+                  {specification.note && <span className="slider-note">{specification.note}</span>}
+                </label>
+              );
+            })}
           </div>
 
           <div className="playground-actions">

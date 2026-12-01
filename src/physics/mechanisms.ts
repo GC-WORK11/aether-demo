@@ -1,10 +1,21 @@
-export type MechanismId = 'spring-cart' | 'pendulum' | 'double-pendulum';
+export type MechanismId =
+  | 'spring-cart'
+  | 'pendulum'
+  | 'double-pendulum'
+  | 'cart-pole'
+  | 'coupled-oscillators'
+  | 'suspension';
 
 export interface PhysicsParams {
   stiffness: number;
   damping: number;
   mass: number;
   gravity: number;
+  secondaryMass?: number;
+  coupling?: number;
+  length?: number;
+  driveAmplitude?: number;
+  driveFrequency?: number;
 }
 
 export interface MechanismDefinition {
@@ -22,18 +33,51 @@ export const DEFAULT_PARAMS: Record<MechanismId, PhysicsParams> = {
     damping: 0.85,
     mass: 1.65,
     gravity: 9.81,
+    driveAmplitude: 0,
+    driveFrequency: 0.82,
   },
   pendulum: {
     stiffness: 0.12,
     damping: 0.035,
     mass: 1.2,
     gravity: 9.81,
+    length: 0.86,
   },
   'double-pendulum': {
     stiffness: 0.04,
     damping: 0.008,
     mass: 1.25,
     gravity: 9.81,
+    secondaryMass: 0.9,
+  },
+  'cart-pole': {
+    stiffness: 5.5,
+    damping: 0.34,
+    mass: 1.45,
+    gravity: 9.81,
+    secondaryMass: 0.42,
+    length: 0.72,
+    coupling: 0.018,
+    driveAmplitude: 0,
+    driveFrequency: 0.52,
+  },
+  'coupled-oscillators': {
+    stiffness: 24,
+    damping: 0.32,
+    mass: 1.18,
+    gravity: 9.81,
+    secondaryMass: 1.42,
+    coupling: 13.5,
+    driveAmplitude: 0,
+    driveFrequency: 0.7,
+  },
+  suspension: {
+    stiffness: 62,
+    damping: 3.4,
+    mass: 1.85,
+    gravity: 9.81,
+    driveAmplitude: 0.045,
+    driveFrequency: 1.05,
   },
 };
 
@@ -60,6 +104,15 @@ export function rk4Step(
   );
 }
 
+function sinusoidalDrive(t: number, params: PhysicsParams): number {
+  const amplitude = params.driveAmplitude ?? 0;
+  const frequency = params.driveFrequency ?? 0;
+  if (amplitude === 0 || frequency === 0) {
+    return 0;
+  }
+  return amplitude * Math.sin(2 * Math.PI * frequency * t);
+}
+
 export function springCartAcceleration(
   x: number,
   v: number,
@@ -67,7 +120,7 @@ export function springCartAcceleration(
   params: PhysicsParams,
   force: (t: number) => number = () => 0,
 ): number {
-  return (-params.stiffness * x - params.damping * v + force(t)) / params.mass;
+  return (-params.stiffness * x - params.damping * v + force(t) + sinusoidalDrive(t, params)) / params.mass;
 }
 
 export function springCartDerivative(
@@ -86,7 +139,7 @@ export function pendulumDerivative(
   params: PhysicsParams,
 ): number[] {
   const [theta, omega] = state;
-  const length = PENDULUM_LENGTH_M;
+  const length = params.length ?? PENDULUM_LENGTH_M;
   const inertia = params.mass * length * length;
   const gravityTorque = -params.mass * params.gravity * length * Math.sin(theta);
   const springTorque = -params.stiffness * theta;
@@ -102,7 +155,7 @@ export function doublePendulumDerivative(
   const [theta1, omega1, theta2, omega2] = state;
   const [l1, l2] = DOUBLE_PENDULUM_LENGTHS_M;
   const m1 = params.mass;
-  const m2 = params.mass * DOUBLE_PENDULUM_SECOND_MASS_RATIO;
+  const m2 = params.secondaryMass ?? params.mass * DOUBLE_PENDULUM_SECOND_MASS_RATIO;
   const delta = theta1 - theta2;
   const sinDelta = Math.sin(delta);
   const cosDelta = Math.cos(delta);
@@ -134,6 +187,64 @@ export function doublePendulumDerivative(
   return [omega1, alpha1, omega2, alpha2];
 }
 
+export function cartPoleDerivative(
+  state: readonly number[],
+  t: number,
+  params: PhysicsParams,
+): number[] {
+  const [x, v, theta, omega] = state;
+  const cartMass = params.mass;
+  const poleMass = params.secondaryMass ?? 0.42;
+  const length = params.length ?? 0.72;
+  const inertia = (poleMass * length * length) / 3;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const coupling = poleMass * length * cos;
+  const drive = sinusoidalDrive(t, params);
+
+  const a11 = cartMass + poleMass;
+  const a12 = coupling;
+  const a21 = coupling;
+  const a22 = inertia;
+  const b1 = poleMass * length * sin * omega * omega - params.stiffness * x - params.damping * v + drive;
+  const rotationalDamping = (params.coupling ?? 0) * omega;
+  const b2 = poleMass * params.gravity * length * sin - rotationalDamping;
+  const determinant = Math.max(1e-9, a11 * a22 - a12 * a21);
+  const cartAcceleration = (b1 * a22 - b2 * a12) / determinant;
+  const poleAcceleration = (a11 * b2 - a21 * b1) / determinant;
+
+  return [v, cartAcceleration, omega, poleAcceleration];
+}
+
+export function coupledOscillatorsDerivative(
+  state: readonly number[],
+  t: number,
+  params: PhysicsParams,
+): number[] {
+  const [x1, v1, x2, v2] = state;
+  const mass2 = params.secondaryMass ?? params.mass;
+  const coupling = params.coupling ?? 0;
+  const drive = sinusoidalDrive(t, params);
+  const a1 = (-params.stiffness * x1 - params.damping * v1 + coupling * (x2 - x1) + drive) / params.mass;
+  const a2 = (-params.stiffness * x2 - params.damping * v2 + coupling * (x1 - x2)) / mass2;
+  return [v1, a1, v2, a2];
+}
+
+export function suspensionDerivative(
+  state: readonly number[],
+  _t: number,
+  params: PhysicsParams,
+): number[] {
+  const [x, v, phase] = state;
+  const amplitude = params.driveAmplitude ?? 0;
+  const frequency = params.driveFrequency ?? 0;
+  const angle = 2 * Math.PI * frequency * phase;
+  const base = amplitude * Math.sin(angle);
+  const baseVelocity = amplitude * 2 * Math.PI * frequency * Math.cos(angle);
+  const acceleration = (-params.stiffness * (x - base) - params.damping * (v - baseVelocity)) / params.mass;
+  return [v, acceleration, 1];
+}
+
 export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
   'spring-cart': {
     id: 'spring-cart',
@@ -158,6 +269,30 @@ export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
     initialState: [2.08, 0, -1.34, 0],
     description: 'Two coupled pendulum links with hinge springs and viscous joint damping.',
     derivatives: doublePendulumDerivative,
+  },
+  'cart-pole': {
+    id: 'cart-pole',
+    name: 'cart-pole',
+    shortName: 'balance',
+    initialState: [0, 0, 0.28, 0],
+    description: 'A moving cart carrying an uncontrolled inverted pole.',
+    derivatives: cartPoleDerivative,
+  },
+  'coupled-oscillators': {
+    id: 'coupled-oscillators',
+    name: 'coupled oscillators',
+    shortName: 'coupled',
+    initialState: [0.32, 0, -0.18, 0],
+    description: 'Two carts exchanging energy through a coupling spring.',
+    derivatives: coupledOscillatorsDerivative,
+  },
+  suspension: {
+    id: 'suspension',
+    name: 'driven suspension',
+    shortName: 'road',
+    initialState: [0.08, 0, 0],
+    description: 'A suspended mass driven by a moving road profile.',
+    derivatives: suspensionDerivative,
   },
 };
 
