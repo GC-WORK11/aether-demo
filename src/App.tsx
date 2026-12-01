@@ -1,0 +1,19 @@
+import { DropAct } from './components/DropAct';
+import { ExtractionAct } from './components/ExtractionAct';
+import { PlaygroundAct } from './components/PlaygroundAct';
+
+export default function App() {
+  return (
+    <main>
+      <DropAct />
+      <ExtractionAct />
+      <PlaygroundAct />
+      <footer className="colophon">
+        <p>
+          The physics heart of <a href="https://github.com/GC-WORK11/aether">AETHER</a>, run
+          entirely in this page. No video pipeline, no server, no hidden oracle.
+        </p>
+      </footer>
+    </main>
+  );
+}

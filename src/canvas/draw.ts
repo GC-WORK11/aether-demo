@@ -1,0 +1,487 @@
+import {
+  DOUBLE_PENDULUM_LENGTHS_M,
+  PENDULUM_LENGTH_M,
+  type MechanismId,
+} from '../physics/mechanisms';
+
+export const palette = {
+  paper: '#f3e9da',
+  paperDeep: '#eadbc5',
+  ink: '#2d2924',
+  inkSoft: 'rgba(45, 41, 36, 0.56)',
+  inkFaint: 'rgba(45, 41, 36, 0.18)',
+  terracotta: '#d9825b',
+  terracottaDeep: '#ad6041',
+  leaf: '#708b5f',
+  leafDeep: '#4f6f43',
+  cream: '#fff8ed',
+  gold: '#c49a51',
+};
+
+export interface CanvasMetrics {
+  width: number;
+  height: number;
+  dpr: number;
+}
+
+export function resizeCanvas(canvas: HTMLCanvasElement): CanvasMetrics {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const width = Math.max(1, rect.width);
+  const height = Math.max(1, rect.height);
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  return { width, height, dpr };
+}
+
+export function prepareContext(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; metrics: CanvasMetrics } {
+  const metrics = resizeCanvas(canvas);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('2d canvas context unavailable');
+  }
+  ctx.setTransform(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  return { ctx, metrics };
+}
+
+export function clearCanvas(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.clearRect(0, 0, width, height);
+}
+
+export function springScale(width: number, height: number): number {
+  return Math.max(145, Math.min(width * 0.43, height * 1.15, 430));
+}
+
+export function pendulumScale(width: number, height: number): number {
+  return Math.max(150, Math.min(width / 1.55, height / 1.38, 390));
+}
+
+export function doublePendulumScale(width: number, height: number): number {
+  return Math.max(155, Math.min(width / 1.82, height / 1.92, 420));
+}
+
+function strokePath(ctx: CanvasRenderingContext2D, color: string, width: number, draw: () => void): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  draw();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSpring(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  coils: number,
+  amplitude: number,
+  color: string,
+  lineWidth: number,
+): void {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.hypot(dx, dy);
+  if (length < 2) {
+    return;
+  }
+  const ux = dx / length;
+  const uy = dy / length;
+  const nx = -uy;
+  const ny = ux;
+  const lead = Math.min(16, length * 0.12);
+  const springStart = lead;
+  const springEnd = length - lead;
+  const springLength = Math.max(1, springEnd - springStart);
+  const steps = coils * 2;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 + ux * springStart, y1 + uy * springStart);
+  for (let index = 0; index <= steps; index += 1) {
+    const along = springStart + (springLength * index) / steps;
+    const sideways = index === 0 || index === steps ? 0 : (index % 2 === 0 ? -amplitude : amplitude);
+    ctx.lineTo(x1 + ux * along + nx * sideways, y1 + uy * along + ny * sideways);
+  }
+  ctx.lineTo(x1 + ux * springEnd, y1 + uy * springEnd);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTrail(
+  ctx: CanvasRenderingContext2D,
+  points: Array<{ x: number; y: number }>,
+  color: string,
+  maxWidth: number,
+): void {
+  if (points.length < 2) {
+    return;
+  }
+  ctx.save();
+  for (let index = 1; index < points.length; index += 1) {
+    const age = index / points.length;
+    ctx.strokeStyle = color.replace('ALPHA', String(0.055 + age * 0.38));
+    ctx.lineWidth = maxWidth * (0.35 + age * 0.65);
+    ctx.beginPath();
+    ctx.moveTo(points[index - 1].x, points[index - 1].y);
+    ctx.lineTo(points[index].x, points[index].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function circle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  fill: string,
+  stroke = 'rgba(45, 41, 36, 0.32)',
+  lineWidth = 1.4,
+): void {
+  ctx.save();
+  ctx.shadowColor = 'rgba(78, 53, 31, 0.18)';
+  ctx.shadowBlur = radius * 0.7;
+  ctx.shadowOffsetY = radius * 0.18;
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.stroke();
+  ctx.restore();
+}
+
+export interface CartRenderOptions {
+  trail?: Array<{ x: number; y: number }>;
+  samplePoints?: Array<{ x: number; y: number; active?: boolean }>;
+  reconstructionX?: number | null;
+  impulseAlpha?: number;
+  label?: string;
+}
+
+export function cartGeometry(width: number, height: number): {
+  railY: number;
+  anchorX: number;
+  equilibriumX: number;
+  scale: number;
+} {
+  return {
+    railY: height * 0.56,
+    anchorX: width * 0.13,
+    equilibriumX: width * 0.58,
+    scale: springScale(width, height),
+  };
+}
+
+export function cartPosition(xMeters: number, width: number, height: number): { x: number; y: number; scale: number } {
+  const geometry = cartGeometry(width, height);
+  return {
+    x: geometry.equilibriumX + xMeters * geometry.scale,
+    y: geometry.railY,
+    scale: geometry.scale,
+  };
+}
+
+export function drawSpringCart(
+  ctx: CanvasRenderingContext2D,
+  xMeters: number,
+  width: number,
+  height: number,
+  options: CartRenderOptions = {},
+): void {
+  const geometry = cartGeometry(width, height);
+  const cartX = geometry.equilibriumX + xMeters * geometry.scale;
+  const cartY = geometry.railY;
+  const cartWidth = Math.max(48, Math.min(width * 0.085, 82));
+  const cartHeight = Math.max(32, Math.min(height * 0.088, 52));
+
+  if (options.trail && options.trail.length > 0) {
+    const trailLength = options.trail.length;
+    ctx.save();
+    options.trail.forEach((point, index) => {
+      const age = (index + 1) / trailLength;
+      const alpha = 0.035 + age * 0.26;
+      const radius = 1.8 + age * 3.2;
+      ctx.fillStyle = `rgba(217, 130, 91, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(point.x, cartY - cartHeight * 1.22, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  strokePath(ctx, palette.inkFaint, 2.2, () => {
+    ctx.moveTo(width * 0.08, cartY + cartHeight * 0.68);
+    ctx.lineTo(width * 0.92, cartY + cartHeight * 0.68);
+  });
+
+  for (let tick = 0; tick < 18; tick += 1) {
+    const x = width * 0.09 + (width * 0.82 * tick) / 17;
+    strokePath(ctx, 'rgba(45, 41, 36, 0.11)', 1.2, () => {
+      ctx.moveTo(x, cartY + cartHeight * 0.68);
+      ctx.lineTo(x - 4, cartY + cartHeight * 0.68 + 7);
+    });
+  }
+
+  circle(ctx, geometry.anchorX, cartY - 2, 7, palette.leaf, 'rgba(45,41,36,0.28)', 1.2);
+  drawSpring(
+    ctx,
+    geometry.anchorX + 7,
+    cartY - 2,
+    cartX - cartWidth * 0.5,
+    cartY - 2,
+    9,
+    Math.max(8, height * 0.022),
+    palette.terracotta,
+    3.4,
+  );
+
+  const damperY = cartY + cartHeight * 0.46;
+  strokePath(ctx, 'rgba(112, 139, 95, 0.42)', 5.5, () => {
+    ctx.moveTo(geometry.anchorX + 3, damperY);
+    ctx.lineTo(cartX - cartWidth * 0.42, damperY);
+  });
+  strokePath(ctx, palette.leafDeep, 2.2, () => {
+    ctx.moveTo(cartX - cartWidth * 0.42, damperY - 7);
+    ctx.lineTo(cartX - cartWidth * 0.42, damperY + 7);
+  });
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(78, 53, 31, 0.2)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 7;
+  ctx.fillStyle = palette.cream;
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.35)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(cartX - cartWidth / 2, cartY - cartHeight / 2, cartWidth, cartHeight, 13);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.stroke();
+  ctx.fillStyle = palette.terracotta;
+  ctx.beginPath();
+  ctx.arc(cartX, cartY, Math.min(8, cartHeight * 0.2), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (typeof options.reconstructionX === 'number') {
+    const reconstructionX = geometry.equilibriumX + options.reconstructionX * geometry.scale;
+    ctx.save();
+    ctx.strokeStyle = palette.leafDeep;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([5, 7]);
+    ctx.beginPath();
+    ctx.roundRect(reconstructionX - cartWidth / 2, cartY - cartHeight / 2 + 5, cartWidth, cartHeight, 13);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (options.samplePoints) {
+    for (const point of options.samplePoints) {
+      ctx.save();
+      ctx.fillStyle = point.active ? palette.leaf : 'rgba(112, 139, 95, 0.32)';
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, point.active ? 3.2 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  if (options.impulseAlpha && options.impulseAlpha > 0) {
+    const alpha = Math.min(1, options.impulseAlpha);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = palette.gold;
+    ctx.fillStyle = palette.gold;
+    ctx.lineWidth = 4;
+    const startX = cartX - cartWidth * 0.86;
+    const endX = cartX - cartWidth * 0.2;
+    const arrowY = cartY - cartHeight * 1.05;
+    ctx.beginPath();
+    ctx.moveTo(startX, arrowY);
+    ctx.lineTo(endX, arrowY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(endX, arrowY);
+    ctx.lineTo(endX - 9, arrowY - 5);
+    ctx.lineTo(endX - 9, arrowY + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export interface PendulumRenderOptions {
+  trail?: Array<{ x: number; y: number }>;
+  ghostTheta?: number | null;
+}
+
+export function pendulumPosition(theta: number, width: number, height: number): { pivotX: number; pivotY: number; bobX: number; bobY: number; scale: number } {
+  const scale = pendulumScale(width, height);
+  const pivotX = width * 0.5;
+  const pivotY = height * 0.18;
+  const length = PENDULUM_LENGTH_M * scale;
+  return {
+    pivotX,
+    pivotY,
+    bobX: pivotX + Math.sin(theta) * length,
+    bobY: pivotY + Math.cos(theta) * length,
+    scale,
+  };
+}
+
+export function drawPendulum(
+  ctx: CanvasRenderingContext2D,
+  theta: number,
+  width: number,
+  height: number,
+  options: PendulumRenderOptions = {},
+): void {
+  const position = pendulumPosition(theta, width, height);
+  const radius = Math.max(18, Math.min(width, height) * 0.052);
+
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(112, 139, 95, ALPHA)', 4.6);
+  }
+
+  strokePath(ctx, 'rgba(45, 41, 36, 0.12)', 2, () => {
+    ctx.arc(position.pivotX, position.pivotY, PENDULUM_LENGTH_M * position.scale, Math.PI * 0.18, Math.PI * 0.82);
+  });
+
+  if (typeof options.ghostTheta === 'number') {
+    const ghost = pendulumPosition(options.ghostTheta, width, height);
+    strokePath(ctx, 'rgba(112, 139, 95, 0.34)', 3, () => {
+      ctx.moveTo(position.pivotX, position.pivotY);
+      ctx.lineTo(ghost.bobX, ghost.bobY);
+    });
+    circle(ctx, ghost.bobX, ghost.bobY, radius * 0.74, 'rgba(112,139,95,0.18)', palette.leafDeep, 1.5);
+  }
+
+  strokePath(ctx, palette.ink, Math.max(4, width * 0.006), () => {
+    ctx.moveTo(position.pivotX, position.pivotY);
+    ctx.lineTo(position.bobX, position.bobY);
+  });
+  circle(ctx, position.pivotX, position.pivotY, 8, palette.leaf);
+  circle(ctx, position.bobX, position.bobY, radius, palette.terracotta);
+}
+
+export interface DoublePendulumRenderOptions {
+  trail?: Array<{ x: number; y: number }>;
+  quiet?: boolean;
+}
+
+export function doublePendulumPositions(
+  state: readonly number[],
+  width: number,
+  height: number,
+): { pivotX: number; pivotY: number; x1: number; y1: number; x2: number; y2: number; scale: number } {
+  const [theta1, , theta2] = state;
+  const [l1, l2] = DOUBLE_PENDULUM_LENGTHS_M;
+  const scale = doublePendulumScale(width, height);
+  const pivotX = width * 0.5;
+  const pivotY = height * 0.24;
+  const x1 = pivotX + Math.sin(theta1) * l1 * scale;
+  const y1 = pivotY + Math.cos(theta1) * l1 * scale;
+  const x2 = x1 + Math.sin(theta2) * l2 * scale;
+  const y2 = y1 + Math.cos(theta2) * l2 * scale;
+  return { pivotX, pivotY, x1, y1, x2, y2, scale };
+}
+
+export function drawDoublePendulum(
+  ctx: CanvasRenderingContext2D,
+  state: readonly number[],
+  width: number,
+  height: number,
+  options: DoublePendulumRenderOptions = {},
+): void {
+  const position = doublePendulumPositions(state, width, height);
+  const baseRadius = Math.max(12, Math.min(width, height) * (options.quiet ? 0.035 : 0.041));
+
+  const reachRadius = (DOUBLE_PENDULUM_LENGTHS_M[0] + DOUBLE_PENDULUM_LENGTHS_M[1]) * position.scale;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.055)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(position.pivotX, position.pivotY, reachRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.075)';
+  for (let tick = 0; tick < 24; tick += 1) {
+    const angle = (tick / 24) * Math.PI * 2;
+    const inner = reachRadius - (tick % 2 === 0 ? 8 : 4);
+    ctx.beginPath();
+    ctx.moveTo(position.pivotX + Math.cos(angle) * inner, position.pivotY + Math.sin(angle) * inner);
+    ctx.lineTo(position.pivotX + Math.cos(angle) * reachRadius, position.pivotY + Math.sin(angle) * reachRadius);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(217, 130, 91, ALPHA)', 5);
+  }
+
+  strokePath(ctx, 'rgba(45,41,36,0.16)', 1.8, () => {
+    ctx.arc(position.pivotX, position.pivotY, 18, 0, Math.PI * 2);
+  });
+  strokePath(ctx, palette.ink, Math.max(4.4, width * 0.0058), () => {
+    ctx.moveTo(position.pivotX, position.pivotY);
+    ctx.lineTo(position.x1, position.y1);
+  });
+  strokePath(ctx, palette.ink, Math.max(3.8, width * 0.0048), () => {
+    ctx.moveTo(position.x1, position.y1);
+    ctx.lineTo(position.x2, position.y2);
+  });
+
+  circle(ctx, position.pivotX, position.pivotY, 7.5, palette.leaf);
+  circle(ctx, position.x1, position.y1, baseRadius * 0.78, palette.leaf);
+  circle(ctx, position.x2, position.y2, baseRadius, palette.terracotta);
+}
+
+export function drawMechanism(
+  ctx: CanvasRenderingContext2D,
+  mechanism: MechanismId,
+  state: readonly number[],
+  width: number,
+  height: number,
+  trail?: Array<{ x: number; y: number }>,
+): void {
+  if (mechanism === 'spring-cart') {
+    drawSpringCart(ctx, state[0], width, height, { trail });
+  } else if (mechanism === 'pendulum') {
+    drawPendulum(ctx, state[0], width, height, { trail });
+  } else {
+    drawDoublePendulum(ctx, state, width, height, { trail });
+  }
+}
+
+export function mechanismEndPoint(
+  mechanism: MechanismId,
+  state: readonly number[],
+  width: number,
+  height: number,
+): { x: number; y: number } {
+  if (mechanism === 'spring-cart') {
+    const position = cartPosition(state[0], width, height);
+    return { x: position.x, y: position.y };
+  }
+  if (mechanism === 'pendulum') {
+    const position = pendulumPosition(state[0], width, height);
+    return { x: position.bobX, y: position.bobY };
+  }
+  const position = doublePendulumPositions(state, width, height);
+  return { x: position.x2, y: position.y2 };
+}
