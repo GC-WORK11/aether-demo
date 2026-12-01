@@ -5,7 +5,7 @@ import {
   type MechanismId,
   type PhysicsParams,
 } from '../physics/mechanisms';
-import { LiveMechanismCanvas } from './LiveMechanismCanvas';
+import { LiveMechanismCanvas, supportsDirectManipulation } from './LiveMechanismCanvas';
 
 type ParamKey = keyof PhysicsParams;
 
@@ -295,9 +295,11 @@ export function PlaygroundAct() {
             paused={!motionRunning}
             trailLength={mechanism === 'double-pendulum' ? 170 : 120}
             testId="playground-canvas"
+            interactive={supportsDirectManipulation(mechanism)}
           />
           <div className="canvas-caption">
             <span>{MECHANISMS[mechanism].description}</span>
+            {supportsDirectManipulation(mechanism) && <span>drag the moving body</span>}
           </div>
         </div>
 

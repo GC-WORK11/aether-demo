@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  cartPosition,
+  cartPolePositions,
   clearCanvas,
+  coupledPositions,
+  doublePendulumPositions,
   drawMechanism,
   mechanismEndPoint,
+  pendulumPosition,
   prepareContext,
+  suspensionPosition,
 } from '../canvas/draw';
 import {
+  DOUBLE_PENDULUM_LENGTHS_M,
   MECHANISMS,
   rk4Step,
   type MechanismId,
@@ -23,6 +30,7 @@ interface LiveMechanismCanvasProps {
   trailLength?: number;
   prewarmSeconds?: number;
   testId?: string;
+  interactive?: boolean;
 }
 
 interface SimulationMemory {
@@ -30,6 +38,264 @@ interface SimulationMemory {
   state: number[];
   t: number;
   trail: Array<{ x: number; y: number }>;
+}
+
+interface DragTarget {
+  mechanism: MechanismId;
+  part?: 'first' | 'second';
+}
+
+type DragValue = number | { theta1: number; theta2: number };
+
+interface ActiveDrag {
+  target: DragTarget;
+  pointerId: number;
+  lastValue: DragValue;
+  lastTime: number;
+  velocity: number;
+  offset: number;
+}
+
+interface CanvasPoint {
+  x: number;
+  y: number;
+}
+
+const INTERACTIVE_MECHANISMS = new Set<MechanismId>([
+  'spring-cart',
+  'pendulum',
+  'double-pendulum',
+  'cart-pole',
+  'coupled-oscillators',
+  'suspension',
+]);
+
+export function supportsDirectManipulation(mechanism: MechanismId): boolean {
+  return INTERACTIVE_MECHANISMS.has(mechanism);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function distance(a: CanvasPoint, b: CanvasPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function interactionHitTest(
+  mechanism: MechanismId,
+  state: readonly number[],
+  width: number,
+  height: number,
+  params: PhysicsParams,
+  point: CanvasPoint,
+): DragTarget | null {
+  if (!supportsDirectManipulation(mechanism)) {
+    return null;
+  }
+  if (mechanism === 'spring-cart') {
+    const cart = cartPosition(state[0], width, height);
+    return Math.abs(point.x - cart.x) < 58 && Math.abs(point.y - cart.y) < 48 ? { mechanism } : null;
+  }
+  if (mechanism === 'pendulum') {
+    const pendulum = pendulumPosition(state[0], width, height, params.length);
+    return distance(point, { x: pendulum.bobX, y: pendulum.bobY }) < Math.max(34, height * 0.075) ? { mechanism } : null;
+  }
+  if (mechanism === 'cart-pole') {
+    const cartPole = cartPolePositions(state, width, height, params.length);
+    return distance(point, { x: cartPole.endX, y: cartPole.endY }) < Math.max(40, height * 0.08) ? { mechanism } : null;
+  }
+  if (mechanism === 'coupled-oscillators') {
+    const coupled = coupledPositions(state, width, height);
+    const firstDistance = distance(point, { x: coupled.x1, y: coupled.y });
+    const secondDistance = distance(point, { x: coupled.x2, y: coupled.y });
+    const nearest = Math.min(firstDistance, secondDistance);
+    if (nearest > 48) {
+      return null;
+    }
+    return { mechanism, part: firstDistance <= secondDistance ? 'first' : 'second' };
+  }
+  if (mechanism === 'suspension') {
+    const suspension = suspensionPosition(state, width, height, params.driveAmplitude, params.driveFrequency);
+    return Math.abs(point.x - suspension.massX) < 72 && Math.abs(point.y - suspension.massY) < 52 ? { mechanism } : null;
+  }
+
+  const positions = doublePendulumPositions(state, width, height);
+  const first = { x: positions.x1, y: positions.y1 };
+  const second = { x: positions.x2, y: positions.y2 };
+  const firstDistance = distance(point, first);
+  const secondDistance = distance(point, second);
+  if (secondDistance < Math.max(36, height * 0.065)) {
+    return { mechanism, part: 'second' };
+  }
+  if (firstDistance < Math.max(32, height * 0.06)) {
+    return { mechanism, part: 'first' };
+  }
+  return null;
+}
+
+function inverseDoublePendulum(
+  point: CanvasPoint,
+  pivot: CanvasPoint,
+  currentJoint: CanvasPoint,
+  width: number,
+  height: number,
+): { theta1: number; theta2: number } | null {
+  const scale = Math.max(155, Math.min(width / 1.82, height / 1.92, 420));
+  const l1 = DOUBLE_PENDULUM_LENGTHS_M[0] * scale;
+  const l2 = DOUBLE_PENDULUM_LENGTHS_M[1] * scale;
+  let dx = point.x - pivot.x;
+  let dy = point.y - pivot.y;
+  let reach = Math.hypot(dx, dy);
+  const minReach = Math.abs(l1 - l2) + 2;
+  const maxReach = l1 + l2 - 2;
+  if (reach < 1e-6) {
+    return null;
+  }
+  if (reach < minReach || reach > maxReach) {
+    const clampedReach = clamp(reach, minReach, maxReach);
+    dx *= clampedReach / reach;
+    dy *= clampedReach / reach;
+    reach = clampedReach;
+  }
+
+  const ux = dx / reach;
+  const uy = dy / reach;
+  const along = (l1 * l1 - l2 * l2 + reach * reach) / (2 * reach);
+  const sideways = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  const baseX = along * ux;
+  const baseY = along * uy;
+  const candidates = [
+    { x: baseX - sideways * uy, y: baseY + sideways * ux },
+    { x: baseX + sideways * uy, y: baseY - sideways * ux },
+  ];
+  const currentX = currentJoint.x - pivot.x;
+  const currentY = currentJoint.y - pivot.y;
+  const joint = distance(candidates[0], { x: currentX, y: currentY }) <= distance(candidates[1], { x: currentX, y: currentY })
+    ? candidates[0]
+    : candidates[1];
+  return {
+    theta1: Math.atan2(joint.x, joint.y),
+    theta2: Math.atan2(dx - joint.x, dy - joint.y),
+  };
+}
+
+function dragValueFromPoint(
+  target: DragTarget,
+  state: readonly number[],
+  width: number,
+  height: number,
+  params: PhysicsParams,
+  point: CanvasPoint,
+): DragValue | null {
+  if (target.mechanism === 'spring-cart') {
+    const geometry = cartPosition(0, width, height);
+    return clamp((point.x - geometry.x) / geometry.scale, -0.48, 0.48);
+  }
+  if (target.mechanism === 'pendulum') {
+    const pendulum = pendulumPosition(state[0], width, height, params.length);
+    return Math.atan2(point.x - pendulum.pivotX, point.y - pendulum.pivotY);
+  }
+  if (target.mechanism === 'cart-pole') {
+    const cartPole = cartPolePositions(state, width, height, params.length);
+    return Math.atan2(point.x - cartPole.cartX, -(point.y - cartPole.cartY));
+  }
+  if (target.mechanism === 'coupled-oscillators') {
+    const coupled = coupledPositions(state, width, height);
+    const equilibrium = target.part === 'second' ? width * 0.65 : width * 0.35;
+    return clamp((point.x - equilibrium) / coupled.scale, -0.46, 0.46);
+  }
+  if (target.mechanism === 'suspension') {
+    const suspension = suspensionPosition(state, width, height, params.driveAmplitude, params.driveFrequency);
+    return clamp((height * 0.38 - point.y) / suspension.scale, -0.28, 0.28);
+  }
+
+  const positions = doublePendulumPositions(state, width, height);
+  if (target.part === 'first') {
+    return Math.atan2(point.x - positions.pivotX, point.y - positions.pivotY);
+  }
+  return inverseDoublePendulum(
+    point,
+    { x: positions.pivotX, y: positions.pivotY },
+    { x: positions.x1, y: positions.y1 },
+    width,
+    height,
+  );
+}
+
+function currentDragValue(target: DragTarget, state: readonly number[]): DragValue | null {
+  if (target.mechanism === 'spring-cart' || target.mechanism === 'pendulum' || target.mechanism === 'suspension') {
+    return state[0];
+  }
+  if (target.mechanism === 'cart-pole') {
+    return state[2];
+  }
+  if (target.mechanism === 'coupled-oscillators') {
+    return state[target.part === 'second' ? 2 : 0];
+  }
+  if (target.mechanism === 'double-pendulum') {
+    if (target.part === 'first') {
+      return state[0];
+    }
+    return { theta1: state[0], theta2: state[2] };
+  }
+  return null;
+}
+
+function isAngularDrag(target: DragTarget): boolean {
+  return target.mechanism === 'pendulum' || target.mechanism === 'cart-pole' || target.mechanism === 'double-pendulum';
+}
+
+function continuousAngle(value: number, reference: number): number {
+  return reference + Math.atan2(Math.sin(value - reference), Math.cos(value - reference));
+}
+
+function velocityLimit(target: DragTarget): number {
+  if (target.mechanism === 'pendulum' || target.mechanism === 'cart-pole' || target.mechanism === 'double-pendulum') {
+    return 11;
+  }
+  return 4.5;
+}
+
+function applyDragValue(state: number[], target: DragTarget, value: DragValue, velocity = 0): void {
+  const limitedVelocity = clamp(velocity, -velocityLimit(target), velocityLimit(target));
+  if (target.mechanism === 'spring-cart' && typeof value === 'number') {
+    state[0] = value;
+    state[1] = limitedVelocity;
+    return;
+  }
+  if (target.mechanism === 'pendulum' && typeof value === 'number') {
+    state[0] = value;
+    state[1] = limitedVelocity;
+    return;
+  }
+  if (target.mechanism === 'cart-pole' && typeof value === 'number') {
+    state[2] = value;
+    state[3] = limitedVelocity;
+    return;
+  }
+  if (target.mechanism === 'coupled-oscillators' && typeof value === 'number') {
+    const positionIndex = target.part === 'second' ? 2 : 0;
+    state[positionIndex] = value;
+    state[positionIndex + 1] = limitedVelocity;
+    return;
+  }
+  if (target.mechanism === 'suspension' && typeof value === 'number') {
+    state[0] = value;
+    state[1] = limitedVelocity;
+    return;
+  }
+  if (target.mechanism === 'double-pendulum') {
+    if (typeof value === 'number') {
+      state[0] = value;
+      state[1] = limitedVelocity;
+    } else {
+      state[0] = value.theta1;
+      state[1] = 0;
+      state[2] = value.theta2;
+      state[3] = 0;
+    }
+  }
 }
 
 export function usePrefersReducedMotion(): boolean {
@@ -57,10 +323,12 @@ export function LiveMechanismCanvas({
   trailLength = 150,
   prewarmSeconds = 0,
   testId,
+  interactive = false,
 }: LiveMechanismCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
   const simulationRef = useRef<SimulationMemory | null>(null);
+  const dragRef = useRef<ActiveDrag | null>(null);
 
   useEffect(() => {
     paramsRef.current = params;
@@ -122,6 +390,151 @@ export function LiveMechanismCanvas({
   }, [createSimulation, draw]);
 
   useEffect(() => {
+    if (!interactive) {
+      return undefined;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return undefined;
+    }
+
+    const pointFor = (event: PointerEvent): CanvasPoint => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+    const hitAt = (point: CanvasPoint): DragTarget | null => {
+      const simulation = simulationRef.current;
+      if (!simulation) {
+        return null;
+      }
+      const rect = canvas.getBoundingClientRect();
+      return interactionHitTest(mechanism, simulation.state, rect.width, rect.height, paramsRef.current, point);
+    };
+
+    const begin = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) {
+        return;
+      }
+      const simulation = simulationRef.current;
+      const point = pointFor(event);
+      const target = hitAt(point);
+      if (!simulation || !target) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const rawValue = dragValueFromPoint(target, simulation.state, rect.width, rect.height, paramsRef.current, point);
+      if (rawValue === null) {
+        return;
+      }
+      const currentValue = currentDragValue(target, simulation.state);
+      const offset = typeof rawValue === 'number' && typeof currentValue === 'number' ? currentValue - rawValue : 0;
+      const initialValue = typeof rawValue === 'number' ? rawValue + offset : rawValue;
+      event.preventDefault();
+      dragRef.current = {
+        target,
+        pointerId: event.pointerId,
+        lastValue: initialValue,
+        lastTime: performance.now(),
+        velocity: 0,
+        offset,
+      };
+      applyDragValue(simulation.state, target, initialValue, 0);
+      simulation.trail = [];
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = 'grabbing';
+      canvas.dataset.interaction = 'dragging';
+      draw();
+    };
+
+    const move = (event: PointerEvent) => {
+      const active = dragRef.current;
+      const point = pointFor(event);
+      if (!active || active.pointerId !== event.pointerId) {
+        canvas.style.cursor = hitAt(point) ? 'grab' : '';
+        return;
+      }
+      const simulation = simulationRef.current;
+      if (!simulation) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const rawValue = dragValueFromPoint(active.target, simulation.state, rect.width, rect.height, paramsRef.current, point);
+      if (rawValue === null) {
+        return;
+      }
+      event.preventDefault();
+      let value = typeof rawValue === 'number' ? rawValue + active.offset : rawValue;
+      const now = performance.now();
+      const dt = Math.max(0.001, (now - active.lastTime) / 1000);
+      if (typeof value === 'number' && typeof active.lastValue === 'number' && isAngularDrag(active.target)) {
+        value = continuousAngle(value, active.lastValue);
+      }
+      if (typeof value === 'number' && typeof active.lastValue === 'number') {
+        const estimate = (value - active.lastValue) / dt;
+        active.velocity = active.velocity * 0.42 + estimate * 0.58;
+      }
+      active.lastValue = value;
+      active.lastTime = now;
+      applyDragValue(simulation.state, active.target, value, 0);
+      draw();
+    };
+
+    const end = (event: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || active.pointerId !== event.pointerId) {
+        return;
+      }
+      const simulation = simulationRef.current;
+      if (simulation) {
+        const currentValue = currentDragValue(active.target, simulation.state);
+        if (currentValue !== null) {
+          applyDragValue(simulation.state, active.target, currentValue, active.velocity);
+        }
+      }
+      dragRef.current = null;
+      if (canvas.hasPointerCapture(event.pointerId)) {
+        canvas.releasePointerCapture(event.pointerId);
+      }
+      canvas.style.cursor = 'grab';
+      canvas.dataset.interaction = 'released';
+      draw();
+    };
+
+    const touchStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const point = { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+      if (hitAt(point)) {
+        event.preventDefault();
+      }
+    };
+    const touchMove = (event: TouchEvent) => {
+      if (dragRef.current) {
+        event.preventDefault();
+      }
+    };
+
+    canvas.addEventListener('touchstart', touchStart, { passive: false });
+    canvas.addEventListener('touchmove', touchMove, { passive: false });
+    canvas.addEventListener('pointerdown', begin);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    return () => {
+      canvas.removeEventListener('touchstart', touchStart);
+      canvas.removeEventListener('touchmove', touchMove);
+      canvas.removeEventListener('pointerdown', begin);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', end);
+      canvas.removeEventListener('pointercancel', end);
+      canvas.style.cursor = '';
+    };
+  }, [draw, interactive, mechanism]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return undefined;
@@ -144,23 +557,27 @@ export function LiveMechanismCanvas({
       }
       const elapsed = Math.min(0.06, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
-      accumulator += elapsed * timeScale;
-      let iterations = 0;
-      while (accumulator >= fixedDt && iterations < 24) {
-        simulation.state = rk4Step(simulation.state, simulation.t, fixedDt, (s, time) =>
-          definition.derivatives(s, time, paramsRef.current),
-        );
-        simulation.t += fixedDt;
-        accumulator -= fixedDt;
-        iterations += 1;
-      }
-      if (iterations === 24) {
+      if (!dragRef.current) {
+        accumulator += elapsed * timeScale;
+        let iterations = 0;
+        while (accumulator >= fixedDt && iterations < 24) {
+          simulation.state = rk4Step(simulation.state, simulation.t, fixedDt, (s, time) =>
+            definition.derivatives(s, time, paramsRef.current),
+          );
+          simulation.t += fixedDt;
+          accumulator -= fixedDt;
+          iterations += 1;
+        }
+        if (iterations === 24) {
+          accumulator = 0;
+        }
+        if (definition.resetCondition?.(simulation.state)) {
+          simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
+          simulation.t = 0;
+          simulation.trail = [];
+        }
+      } else {
         accumulator = 0;
-      }
-      if (definition.resetCondition?.(simulation.state)) {
-        simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
-        simulation.t = 0;
-        simulation.trail = [];
       }
 
       const { metrics } = prepareContext(canvas);

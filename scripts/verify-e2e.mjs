@@ -128,6 +128,70 @@ async function runExtraction(page, label, screenshots) {
   return { rows, status, canvas, liveEstimates };
 }
 
+function playgroundDragPoint(mechanism, state, width, height) {
+  if (mechanism === 'spring-cart') {
+    const scale = Math.max(145, Math.min(width * 0.43, height * 1.15, 430));
+    return { x: width * 0.58 + state[0] * scale, y: height * 0.56 };
+  }
+  if (mechanism === 'pendulum') {
+    const scale = Math.max(150, Math.min(width / 1.55, height / 1.38, 390));
+    const length = 0.86 * scale;
+    return { x: width * 0.5 + Math.sin(state[0]) * length, y: height * 0.18 + Math.cos(state[0]) * length };
+  }
+  if (mechanism === 'double-pendulum') {
+    const scale = Math.max(155, Math.min(width / 1.82, height / 1.92, 420));
+    const x1 = width * 0.5 + Math.sin(state[0]) * 0.58 * scale;
+    const y1 = height * 0.24 + Math.cos(state[0]) * 0.58 * scale;
+    return { x: x1 + Math.sin(state[2]) * 0.42 * scale, y: y1 + Math.cos(state[2]) * 0.42 * scale };
+  }
+  if (mechanism === 'cart-pole') {
+    const scale = Math.max(135, Math.min(width * 0.32, height * 0.56, 310));
+    const cartX = width * 0.5 + state[0] * scale;
+    const cartY = height * 0.64;
+    return { x: cartX + Math.sin(state[2]) * 0.72 * scale, y: cartY - Math.cos(state[2]) * 0.72 * scale };
+  }
+  if (mechanism === 'coupled-oscillators') {
+    const scale = Math.max(105, Math.min(width * 0.28, 250));
+    return { x: width * 0.35 + state[0] * scale, y: height * 0.56 };
+  }
+  const scale = Math.max(190, Math.min(height * 0.72, width * 0.72, 360));
+  return { x: width * 0.5, y: height * 0.38 - state[0] * scale };
+}
+
+async function verifyDirectDrag(page, mechanism, dx, dy) {
+  await page.locator(`[data-mechanism="${mechanism}"]`).click();
+  await page.waitForTimeout(90);
+  await page.locator('[data-testid="playground-canvas"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await page.getByRole('button', { name: 'pause motion' }).click();
+  await page.waitForTimeout(30);
+  const canvas = page.locator('[data-testid="playground-canvas"]');
+  const before = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      state: String(element.dataset.state ?? '').split(',').map(Number),
+    };
+  });
+  const point = playgroundDragPoint(mechanism, before.state, before.rect.width, before.rect.height);
+  const startX = before.rect.x + point.x;
+  const startY = before.rect.y + point.y;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + dx, startY + dy, { steps: 9 });
+  await page.waitForTimeout(50);
+  const during = await readCanvasState(page, 'playground-canvas');
+  const duringInteraction = await canvas.evaluate((element) => element.dataset.interaction);
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'run motion' }).click();
+  await page.waitForTimeout(220);
+  const after = await readCanvasState(page, 'playground-canvas');
+  const afterInteraction = await canvas.evaluate((element) => element.dataset.interaction);
+  assert(duringInteraction === 'dragging' && afterInteraction === 'released', `${mechanism} drag interaction state incorrect: ${duringInteraction}/${afterInteraction}`);
+  assert(distance(before.state, during.state) > 0.03, `${mechanism} drag did not measurably change state: ${before.state} -> ${during.state}`);
+  assert(after.state.every(Number.isFinite), `${mechanism} state non-finite after direct manipulation`);
+  return { before: before.state, during: during.state, after: after.state };
+}
+
 async function measureMotion(page, { mechanism, param, value, seconds = 1.2 }) {
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.locator('#playground-title').scrollIntoViewIfNeeded();
@@ -284,6 +348,20 @@ assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lac
 assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playground lacks aerodynamic depth: ${mechanismReports['projectile-drag'].sliderCount}`);
 summary.screenshots.push(await screenshot(desktop, 'desktop-playground-projectile.png'));
 
+const directDragReports = {};
+for (const [mechanism, dx, dy] of [
+  ['spring-cart', 100, 0],
+  ['pendulum', -110, -25],
+  ['double-pendulum', 80, -90],
+  ['cart-pole', 90, -50],
+  ['coupled-oscillators', 100, 0],
+  ['suspension', 0, -70],
+]) {
+  directDragReports[mechanism] = await verifyDirectDrag(desktop, mechanism, dx, dy);
+}
+summary.playground.directDrag = directDragReports;
+summary.screenshots.push(await screenshot(desktop, 'desktop-playground-direct-drag.png'));
+
 const scenarioReports = {};
 for (const scenario of ['swing', 'bridge', 'clock', 'paper-plane', 'resonant-road']) {
   await desktop.locator(`[data-scenario="${scenario}"]`).click();
@@ -354,7 +432,66 @@ layout = await mobile.evaluate(() => ({
   clientWidth: document.documentElement.clientWidth,
 }));
 assert(layout.scrollWidth <= layout.clientWidth + 1, `mobile horizontal overflow: ${JSON.stringify(layout)}`);
-summary.mobile = { layout, extractionButton: buttonBox, extractionCanvasPosition: mobileCanvasPosition };
+
+await mobile.locator('[data-mechanism="suspension"]').tap();
+await mobile.locator('[data-testid="playground-canvas"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+await mobile.waitForTimeout(700);
+await mobile.getByRole('button', { name: 'pause motion' }).evaluate((element) => element.click());
+const touchCanvas = mobile.locator('[data-testid="playground-canvas"]');
+const touchBefore = await touchCanvas.evaluate((element) => {
+  const rect = element.getBoundingClientRect();
+  return {
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    state: String(element.dataset.state ?? '').split(',').map(Number),
+    scrollY: window.scrollY,
+  };
+});
+const suspensionScale = Math.max(190, Math.min(touchBefore.rect.height * 0.72, touchBefore.rect.width * 0.72, 360));
+const touchX = touchBefore.rect.x + touchBefore.rect.width * 0.5;
+const touchY = touchBefore.rect.y + touchBefore.rect.height * 0.38 - touchBefore.state[0] * suspensionScale;
+const cdp = await mobile.context().newCDPSession(mobile);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchX, y: touchY, id: 1 }] });
+for (let step = 1; step <= 8; step += 1) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touchX, y: touchY - step * 8, id: 1 }] });
+}
+await mobile.waitForTimeout(80);
+const touchDuring = await touchCanvas.evaluate((element) => ({
+  state: String(element.dataset.state ?? '').split(',').map(Number),
+  interaction: element.dataset.interaction,
+  scrollY: window.scrollY,
+}));
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await mobile.waitForTimeout(120);
+const touchAfter = await touchCanvas.evaluate((element) => ({
+  interaction: element.dataset.interaction,
+  scrollY: window.scrollY,
+}));
+assert(touchDuring.interaction === 'dragging' && touchAfter.interaction === 'released', `mobile touch drag did not control the suspension: ${touchDuring.interaction}/${touchAfter.interaction}`);
+assert(distance(touchBefore.state, touchDuring.state) > 0.03, `mobile touch drag did not measurably change suspension state: ${touchBefore.state} -> ${touchDuring.state}`);
+assert(Math.abs(touchDuring.scrollY - touchBefore.scrollY) < 2, `mobile body drag scrolled the page: ${touchBefore.scrollY} -> ${touchDuring.scrollY}`);
+
+const emptyX = touchBefore.rect.x + 35;
+const emptyY = touchBefore.rect.y + 45;
+const scrollBeforeEmptyTouch = await mobile.evaluate(() => window.scrollY);
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: emptyX, y: emptyY, id: 2 }] });
+for (let step = 1; step <= 8; step += 1) {
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: emptyX, y: emptyY - step * 12, id: 2 }] });
+}
+await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await mobile.waitForTimeout(150);
+const scrollAfterEmptyTouch = await mobile.evaluate(() => window.scrollY);
+assert(scrollAfterEmptyTouch > scrollBeforeEmptyTouch + 20, `mobile empty-canvas touch did not preserve page scrolling: ${scrollBeforeEmptyTouch} -> ${scrollAfterEmptyTouch}`);
+summary.mobile = {
+  layout,
+  extractionButton: buttonBox,
+  extractionCanvasPosition: mobileCanvasPosition,
+  touchDrag: {
+    before: touchBefore.state,
+    during: touchDuring.state,
+    scrollDelta: touchDuring.scrollY - touchBefore.scrollY,
+    emptyCanvasScrollDelta: scrollAfterEmptyTouch - scrollBeforeEmptyTouch,
+  },
+};
 
 const distAssets = path.join(rootDir, 'dist', 'assets');
 if (fs.existsSync(distAssets)) {
@@ -382,6 +519,7 @@ console.log(JSON.stringify({
   })),
   secondTruth,
   sliderDeltas: summary.playground.deltas,
+  directDragDeltas: Object.fromEntries(Object.entries(directDragReports).map(([key, value]) => [key, distance(value.before, value.during)])),
   liveEstimates: firstExtraction.liveEstimates,
   mechanisms: Object.fromEntries(Object.entries(mechanismReports).map(([key, value]) => [key, {
     time: value.state.time,
@@ -391,6 +529,7 @@ console.log(JSON.stringify({
   scenarios: Object.fromEntries(Object.entries(scenarioReports).map(([key, value]) => [key, value.state])),
   mobileLayout: layout,
   mobileExtractionCanvasPosition: mobileCanvasPosition,
+  mobileTouchDrag: summary.mobile.touchDrag,
   bundle: summary.bundle,
   screenshots: summary.screenshots.map((file) => path.basename(file)),
   consoleErrors: consoleErrors.length,

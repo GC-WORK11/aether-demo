@@ -8,7 +8,7 @@ No server, video upload, backend model, or hidden oracle is involved. Every mech
 
 1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, driven suspension, and a projectile flying through quadratic air resistance.
 2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging in a dedicated readout with the live spectrum, provisional parameter errors, and error convergence, then estimates stiffness, damping, and mass, plots the observed-minus-reconstruction residual, and replays both motions together.
-3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, *the clock*, *the paper plane*, and *the resonant road*.
+3. **The playground** — seven mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, suspension, and projectile drag) expose their physical constants while integration continues. The six restrained mechanisms can also be grabbed and perturbed directly; the drag edits the live dynamical state rather than replaying an animation. Preset scenarios include *the swing*, *the bridge*, *the clock*, *the paper plane*, and *the resonant road*.
 
 The projectile experiment uses the point-mass equations `m x¨ = -½ρC_dA|v|v_x` and `m y¨ = -mg - ½ρC_dA|v|v_y`. It is presented as a repeated throw so each flight remains a finite, honest initial-value problem; launch speed and angle apply to the next throw rather than retroactively editing the current one.
 
@@ -42,7 +42,7 @@ npm test
 npm run build
 ```
 
-The production JavaScript bundle is intentionally small; the current build is about 171 kB before compression.
+The production JavaScript bundle is intentionally small; the current build is about 197 kB before compression.
 
 ## Browser verification
 
@@ -52,7 +52,7 @@ With the dev server running at `http://127.0.0.1:4173`, run:
 npm run verify:e2e
 ```
 
-The script drives real Chrome or Chromium through Playwright, captures desktop and mobile screenshots, checks for console errors, verifies that slider changes measurably alter integrated motion, runs the extraction twice with different hidden parameters, and checks the production bundle size. Set `CHROME_PATH` if Chrome is not in a standard location.
+The script drives real Chrome or Chromium through Playwright, captures desktop and mobile screenshots, checks for console errors, verifies that slider changes measurably alter integrated motion, exercises mouse and touch manipulation of the moving bodies, confirms empty-canvas touch gestures still scroll the page, runs the extraction twice with different hidden parameters, and checks the production bundle size. Set `CHROME_PATH` if Chrome is not in a standard location.
 
 ## Deployment
 
