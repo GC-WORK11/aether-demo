@@ -154,6 +154,32 @@ p {
   font-size: 0.83rem;
 }
 
+.hero-voices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-block-start: 1.25rem;
+}
+
+.hero-voices button {
+  min-block-size: 2.15rem;
+  padding: 0.38rem 0.72rem;
+  border: 1px solid rgba(45, 41, 36, 0.12);
+  border-radius: 999px 860px 920px 820px;
+  background: rgba(255, 248, 237, 0.32);
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.hero-voices button.selected {
+  border-color: rgba(79, 111, 67, 0.42);
+  background: rgba(112, 139, 95, 0.15);
+  color: var(--leaf-deep);
+  font-weight: 600;
+}
+
 .instrument {
   position: relative;
   overflow: hidden;
@@ -507,6 +533,58 @@ input[type='range']:focus-visible {
   margin-block-start: 1.2rem;
 }
 
+.live-estimates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  margin-block-start: 0.9rem;
+  color: var(--leaf-deep);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-estimates span {
+  border: 1px solid rgba(112, 139, 95, 0.2);
+  border-radius: 999px;
+  background: rgba(112, 139, 95, 0.08);
+  padding: 0.24rem 0.54rem;
+}
+
+.faint-axis {
+  stroke: rgba(45, 41, 36, 0.08);
+}
+
+.tiny-label {
+  font-size: 5.5px;
+}
+
+.convergence-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.convergence-stiffness {
+  stroke: var(--terracotta);
+  fill: var(--terracotta);
+}
+
+.convergence-damping {
+  stroke: var(--gold);
+  fill: var(--gold);
+}
+
+.convergence-mass {
+  stroke: var(--leaf-deep);
+  fill: var(--leaf-deep);
+}
+
+.convergence-dot {
+  stroke: var(--paper);
+  stroke-width: 1;
+}
+
 /* Act III */
 .playground-grid {
   display: grid;
@@ -556,6 +634,25 @@ input[type='range']:focus-visible {
   background: rgba(112, 139, 95, 0.16);
   color: var(--leaf-deep);
   font-weight: 600;
+}
+
+.slider-label {
+  margin: 0 0 0.45rem;
+  color: rgba(45, 41, 36, 0.5);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.scenario-picker {
+  margin-block-end: 1.35rem;
+}
+
+.scenario-picker button {
+  min-block-size: 2.25rem;
+  color: rgba(45, 41, 36, 0.62);
+  font-style: italic;
 }
 
 .sliders {

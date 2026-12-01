@@ -11,6 +11,8 @@ import {
   EXTRACTION_DURATION_S,
   EXTRACTION_FPS,
   EXTRACTION_PULSE,
+  computeSpectrum,
+  dominantSpectrumFrequency,
   learnSpringDamper,
   percentError,
   pulseForce,
@@ -30,6 +32,11 @@ interface Capture {
   height: number;
 }
 
+interface ConvergenceEntry {
+  t: number;
+  result: InverseResult;
+}
+
 function randomHiddenParams(): PhysicsParams {
   const random = Math.random;
   return {
@@ -47,6 +54,7 @@ function drawOscilloscope(
   observed: readonly TimedSample[],
   reconstruction?: readonly TimedSample[],
   extrema?: readonly { t: number; amplitude: number }[],
+  liveFrequencyHz?: number | null,
 ): void {
   if (observed.length < 2) {
     return;
@@ -82,6 +90,17 @@ function drawOscilloscope(
     ctx.beginPath();
     ctx.moveTo(x, top + 4);
     ctx.lineTo(x, bottom - 4);
+    ctx.stroke();
+  }
+
+  const latestT = observed[observed.length - 1]?.t ?? 0;
+  if (!reconstruction && latestT < maxT) {
+    const scanX = xFor(latestT);
+    ctx.strokeStyle = 'rgba(196, 154, 81, 0.52)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(scanX, top + 2);
+    ctx.lineTo(scanX, bottom - 2);
     ctx.stroke();
   }
 
@@ -138,6 +157,18 @@ function drawOscilloscope(
   ctx.fillStyle = 'rgba(45, 41, 36, 0.45)';
   ctx.font = '600 10px Inter, system-ui, sans-serif';
   ctx.fillText('sampled position over time', left, top - 5);
+  if (liveFrequencyHz !== undefined) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(79, 111, 67, 0.72)';
+    ctx.fillText(
+      liveFrequencyHz && liveFrequencyHz > 0.05
+        ? `dominant frequency forming · ${liveFrequencyHz.toFixed(2)} Hz`
+        : 'dominant frequency forming',
+      right,
+      top - 5,
+    );
+    ctx.textAlign = 'left';
+  }
   ctx.restore();
 }
 
@@ -237,6 +268,73 @@ function AutocorrelationPlot({ result }: { result: InverseResult }) {
   );
 }
 
+function ConvergencePlot({ entries, truth }: { entries: readonly ConvergenceEntry[]; truth: PhysicsParams }) {
+  const width = 280;
+  const height = 104;
+  const left = 10;
+  const right = width - 8;
+  const top = 18;
+  const bottom = height - 14;
+  if (entries.length < 2) {
+    return null;
+  }
+
+  const errorFor = (entry: ConvergenceEntry, key: 'mass' | 'stiffness' | 'damping') =>
+    Math.min(100, Math.max(0.1, percentError(entry.result.learned[key], truth[key])));
+  const yFor = (error: number) => {
+    const logMin = Math.log10(0.1);
+    const logMax = Math.log10(100);
+    const amount = (Math.log10(error) - logMin) / (logMax - logMin);
+    return bottom - amount * (bottom - top);
+  };
+  const xFor = (t: number) => left + (t / EXTRACTION_DURATION_S) * (right - left);
+  const series = [
+    { key: 'stiffness' as const, label: 'k', className: 'convergence-stiffness' },
+    { key: 'damping' as const, label: 'c', className: 'convergence-damping' },
+    { key: 'mass' as const, label: 'm', className: 'convergence-mass' },
+  ];
+
+  return (
+    <svg className="signal-plot convergence-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Parameter error convergence">
+      {[100, 10, 1, 0.1].map((error) => (
+        <g key={error}>
+          <line x1={left} x2={right} y1={yFor(error)} y2={yFor(error)} className="plot-axis faint-axis" />
+          <text x={left} y={yFor(error) - 2} className="plot-label tiny-label">
+            {error}%
+          </text>
+        </g>
+      ))}
+      {series.map((item) => {
+        const path = entries
+          .map((entry, index) => {
+            const x = xFor(entry.t);
+            const y = yFor(errorFor(entry, item.key));
+            return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
+          })
+          .join(' ');
+        const finalEntry = entries[entries.length - 1];
+        return (
+          <g key={item.key}>
+            <path d={path} className={`convergence-line ${item.className}`} />
+            <circle
+              cx={xFor(finalEntry.t)}
+              cy={yFor(errorFor(finalEntry, item.key))}
+              r="3"
+              className={`convergence-dot ${item.className}`}
+            />
+            <text x={width - 30 + series.indexOf(item) * 10} y="14" className="plot-label">
+              {item.label}
+            </text>
+          </g>
+        );
+      })}
+      <text x={left} y="14" className="plot-label">
+        live error convergence
+      </text>
+    </svg>
+  );
+}
+
 function formatError(estimated: number, truth: number): string {
   return `${percentError(estimated, truth).toFixed(2)}%`;
 }
@@ -298,21 +396,32 @@ export function ExtractionAct() {
   const [result, setResult] = useState<InverseResult | null>(null);
   const [progress, setProgress] = useState(0);
   const [runId, setRunId] = useState(0);
+  const [convergence, setConvergence] = useState<ConvergenceEntry[]>([]);
+  const [liveFrequency, setLiveFrequency] = useState<number | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
   const startObservation = useCallback(() => {
     setCapture(null);
     setResult(null);
     setProgress(0);
+    setConvergence([]);
+    setLiveFrequency(null);
     setRunId((value) => value + 1);
     setPhase('observing');
-  }, []);
+    window.setTimeout(() => {
+      if (window.innerWidth < 720) {
+        canvasRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+      }
+    }, 60);
+  }, [reducedMotion]);
 
   const resetHiddenMechanism = useCallback(() => {
     setTruth(randomHiddenParams());
     setCapture(null);
     setResult(null);
     setProgress(0);
+    setConvergence([]);
+    setLiveFrequency(null);
     setPhase('idle');
   }, []);
 
@@ -352,6 +461,9 @@ export function ExtractionAct() {
       const truthDense: Array<{ t: number; x: number; v: number }> = [{ t: 0, x: 0, v: 0 }];
       const measuredSamples: TimedSample[] = [];
       const trail: Array<{ x: number; y: number }> = [];
+      let nextEstimateAt = 1.55;
+      let currentLiveFrequency: number | null = null;
+      let lastSpectrumSampleCount = 0;
       const rect = canvas.getBoundingClientRect();
       const initialGeometry = cartGeometry(rect.width, rect.height);
       const referenceX = initialGeometry.equilibriumX;
@@ -381,6 +493,25 @@ export function ExtractionAct() {
           accumulator -= fixedDt;
         }
 
+        if (measuredSamples.length >= 24 && measuredSamples.length !== lastSpectrumSampleCount) {
+          lastSpectrumSampleCount = measuredSamples.length;
+          const spectrum = computeSpectrum(measuredSamples.map((sample) => sample.x), EXTRACTION_FPS);
+          currentLiveFrequency = dominantSpectrumFrequency(spectrum);
+          if (stepIndex % 16 === 0) {
+            setLiveFrequency(currentLiveFrequency);
+          }
+        }
+
+        if (t >= nextEstimateAt && measuredSamples.length >= 46 && !completed) {
+          const partial = learnSpringDamper(
+            measuredSamples.map((sample) => ({ ...sample })),
+            EXTRACTION_FPS,
+            EXTRACTION_PULSE,
+          );
+          setConvergence((entries) => [...entries, { t, result: partial }]);
+          nextEstimateAt += 0.8;
+        }
+
         const { ctx, metrics } = prepareContext(canvas);
         clearCanvas(ctx, metrics.width, metrics.height);
         const geometry = cartGeometry(metrics.width, metrics.height);
@@ -402,7 +533,7 @@ export function ExtractionAct() {
           samplePoints,
           impulseAlpha: pulseForce(t, EXTRACTION_PULSE) / EXTRACTION_PULSE.amplitude,
         });
-        drawOscilloscope(ctx, metrics.width, metrics.height, measuredSamples);
+        drawOscilloscope(ctx, metrics.width, metrics.height, measuredSamples, undefined, undefined, currentLiveFrequency);
         canvas.dataset.phase = phase;
         canvas.dataset.time = t.toFixed(4);
         canvas.dataset.sampleCount = String(measuredSamples.length);
@@ -424,6 +555,8 @@ export function ExtractionAct() {
             height: rect.height,
           };
           const inverse = learnSpringDamper(measuredSamples, EXTRACTION_FPS, EXTRACTION_PULSE);
+          setConvergence((entries) => [...entries.filter((entry) => entry.t < EXTRACTION_DURATION_S - 0.2), { t, result: inverse }]);
+          setLiveFrequency(inverse.frequency.combinedHz);
           setCapture(finishedCapture);
           setResult(inverse);
           setPhase('revealed');
@@ -482,6 +615,7 @@ export function ExtractionAct() {
     }
     return 'the cart is at rest; the first impulse is part of the measurement';
   }, [phase, progress, result]);
+  const latestEstimate = convergence[convergence.length - 1];
 
   return (
     <section className="act extraction-act" aria-labelledby="extraction-title">
@@ -522,6 +656,20 @@ export function ExtractionAct() {
             <span style={{ inlineSize: `${progress * 100}%` }} />
           </div>
           <p className="status-line" data-testid="extraction-status">{statusText}</p>
+          {phase === 'observing' && (
+            <div className="live-estimates" data-testid="live-estimates">
+              <span>{liveFrequency && liveFrequency > 0.05 ? `${liveFrequency.toFixed(2)} Hz` : 'frequency forming'}</span>
+              {latestEstimate ? (
+                <>
+                  <span>k error {formatError(latestEstimate.result.learned.stiffness, truth.stiffness)}</span>
+                  <span>c error {formatError(latestEstimate.result.learned.damping, truth.damping)}</span>
+                  <span>m error {formatError(latestEstimate.result.learned.mass, truth.mass)}</span>
+                </>
+              ) : (
+                <span>estimates appear after the impulse rings</span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="instrument extraction-instrument">
@@ -554,6 +702,7 @@ export function ExtractionAct() {
             <div className="plot-pair">
               <SpectrumPlot result={result} />
               <AutocorrelationPlot result={result} />
+              <ConvergencePlot entries={convergence} truth={truth} />
             </div>
             <ResultTable result={result} truth={truth} />
           </div>
