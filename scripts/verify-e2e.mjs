@@ -111,8 +111,12 @@ async function runExtraction(page, label, screenshots) {
   }
   await page.waitForSelector('[data-testid="extraction-results"]', { timeout: 9000 });
   await page.waitForTimeout(250);
+  assert((await page.locator('.residual-plot').count()) === 1, 'final residual plot is missing');
   const rows = await parseExtractionRows(page);
   const status = await page.locator('[data-testid="extraction-status"]').innerText();
+  const rmseMatch = status.match(/fit rmse ([\d.]+) mm/);
+  const residualText = await page.locator('.residual-plot').textContent();
+  assert(rmseMatch && residualText?.includes(`rmse ${rmseMatch[1]} mm`), `residual plot rmse does not match status: ${status} / ${residualText}`);
   const canvas = await readCanvasState(page, 'extraction-canvas');
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
@@ -214,7 +218,7 @@ for (const row of firstExtraction.rows) {
   assert(row.errorPercent < 3, `${row.parameter} extraction error unusually high: ${row.errorPercent}%`);
 }
 assert(/fit rmse [\d.]+ mm · computed in [\d.]+ ms/.test(firstExtraction.status), `unexpected extraction status: ${firstExtraction.status}`);
-assert((await desktop.locator('.signal-plot').count()) === 3, 'spectrum, autocorrelation, and convergence plots are not all visible');
+assert((await desktop.locator('.signal-plot').count()) === 4, 'spectrum, autocorrelation, convergence, and residual plots are not all visible');
 
 await desktop.getByRole('button', { name: 'new hidden mechanism' }).click();
 await desktop.waitForFunction(() =>

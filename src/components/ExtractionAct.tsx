@@ -250,6 +250,50 @@ function SpectrumPlot({ result }: { result: InverseResult }) {
   );
 }
 
+function ResidualPlot({ result }: { result: InverseResult }) {
+  const width = 280;
+  const height = 104;
+  const left = 10;
+  const right = width - 8;
+  const top = 22;
+  const bottom = height - 14;
+  const centerY = (top + bottom) / 2;
+  const samples = result.residualSamples;
+  if (samples.length < 2) {
+    return null;
+  }
+  const maxAbsMm = Math.max(
+    0.5,
+    ...samples.map((sample) => Math.abs((sample.observed - sample.reconstructed) * 1000)),
+  );
+  const xFor = (t: number) => left + (t / EXTRACTION_DURATION_S) * (right - left);
+  const yFor = (residualMm: number) => centerY - (residualMm / maxAbsMm) * (bottom - top) * 0.46;
+  const path = samples
+    .map((sample, index) => {
+      const residualMm = (sample.observed - sample.reconstructed) * 1000;
+      return `${index === 0 ? 'M' : 'L'} ${xFor(sample.t).toFixed(2)} ${yFor(residualMm).toFixed(2)}`;
+    })
+    .join(' ');
+
+  return (
+    <svg className="signal-plot residual-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Observed minus reconstructed residual">
+      <line x1={left} x2={right} y1={centerY} y2={centerY} className="plot-axis" />
+      <line x1={left} x2={right} y1={yFor(result.rmse * 1000)} y2={yFor(result.rmse * 1000)} className="plot-axis faint-axis" />
+      <line x1={left} x2={right} y1={yFor(-result.rmse * 1000)} y2={yFor(-result.rmse * 1000)} className="plot-axis faint-axis" />
+      <path d={path} className="residual-stroke" />
+      <text x={left} y="14" className="plot-label">
+        residual · observed − reconstructed
+      </text>
+      <text x={right} y="14" textAnchor="end" className="plot-label">
+        rmse {(result.rmse * 1000).toFixed(2)} mm
+      </text>
+      <text x={left} y={height - 2} className="plot-label tiny-label">
+        ±{(maxAbsMm).toFixed(1)} mm full scale
+      </text>
+    </svg>
+  );
+}
+
 function AutocorrelationPlot({ result }: { result: InverseResult }) {
   const width = 280;
   const height = 104;
@@ -834,7 +878,10 @@ export function ExtractionAct() {
               <AutocorrelationPlot result={result} />
               <ConvergencePlot entries={convergence} truth={truth} />
             </div>
-            <ResultTable result={result} truth={truth} />
+            <div className="result-side">
+              <ResultTable result={result} truth={truth} />
+              <ResidualPlot result={result} />
+            </div>
           </div>
           <p className="quiet-note reference-note">
             These percentages are for this idealized browser experiment. In the full video pipeline,
