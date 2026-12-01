@@ -35,6 +35,7 @@ const MECHANISM_ORDER: MechanismId[] = [
   'cart-pole',
   'coupled-oscillators',
   'suspension',
+  'projectile-drag',
 ];
 
 function spec(
@@ -114,6 +115,17 @@ function sliderSpecs(mechanism: MechanismId): SliderSpec[] {
       ...driveSpecs(true),
     ];
   }
+  if (mechanism === 'projectile-drag') {
+    return [
+      spec('mass', 'ball mass', 'kg', 0.03, 0.45, 0.001, 3),
+      spec('dragCoefficient', 'drag coefficient', 'C_d', 0, 1.2, 0.005, 3),
+      spec('airDensity', 'air density', 'kg/m³', 0.2, 1.8, 0.005, 3),
+      spec('crossSection', 'cross-section', 'm²', 0.001, 0.025, 0.0001, 4),
+      spec('gravity', 'gravity', 'm/s²', 1.62, 24.79, 0.01, 2),
+      spec('launchSpeed', 'launch speed', 'm/s', 5, 18, 0.05, 2, 'applies to the next throw'),
+      spec('launchAngle', 'launch angle', '°', 18, 68, 0.5, 1, 'applies to the next throw'),
+    ];
+  }
   return [
     spec('stiffness', 'suspension spring', 'N/m', 12, 150, 0.5, 1),
     spec('damping', 'shock absorber', 'N·s/m', 0.2, 12, 0.05, 2),
@@ -130,6 +142,7 @@ function initialStateMap(): Record<MechanismId, number[]> {
     'cart-pole': [...MECHANISMS['cart-pole'].initialState],
     'coupled-oscillators': [...MECHANISMS['coupled-oscillators'].initialState],
     suspension: [...MECHANISMS.suspension.initialState],
+    'projectile-drag': [...MECHANISMS['projectile-drag'].initialState],
   };
 }
 

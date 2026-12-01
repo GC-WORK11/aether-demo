@@ -70,7 +70,7 @@ export function LiveMechanismCanvas({
     const definition = MECHANISMS[mechanism];
     const simulation: SimulationMemory = {
       mechanism,
-      state: Array.from(initialState ?? definition.initialState),
+      state: Array.from(initialState ?? definition.initialStateForParams?.(paramsRef.current) ?? definition.initialState),
       t: 0,
       trail: [],
     };
@@ -84,6 +84,11 @@ export function LiveMechanismCanvas({
         definition.derivatives(s, time, paramsRef.current),
       );
       simulation.t += fixedDt;
+      if (definition.resetCondition?.(simulation.state)) {
+        simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
+        simulation.t = 0;
+        simulation.trail = [];
+      }
       if (metrics) {
         const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
         const lastPoint = simulation.trail[simulation.trail.length - 1];
@@ -151,6 +156,11 @@ export function LiveMechanismCanvas({
       }
       if (iterations === 24) {
         accumulator = 0;
+      }
+      if (definition.resetCondition?.(simulation.state)) {
+        simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
+        simulation.t = 0;
+        simulation.trail = [];
       }
 
       const { metrics } = prepareContext(canvas);

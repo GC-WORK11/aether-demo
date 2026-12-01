@@ -53,6 +53,17 @@ const HERO_VOICES: HeroVoice[] = [
     },
     prewarmSeconds: 3.4,
   },
+  {
+    id: 'projectile-drag',
+    label: 'flight',
+    params: {
+      ...DEFAULT_PARAMS['projectile-drag'],
+      mass: 0.075,
+      dragCoefficient: 0.52,
+      crossSection: 0.012,
+    },
+    prewarmSeconds: 0.55,
+  },
 ];
 
 export function DropAct() {

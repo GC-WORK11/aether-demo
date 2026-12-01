@@ -4,6 +4,7 @@ import {
   coupledOscillatorsDerivative,
   doublePendulumDerivative,
   DOUBLE_PENDULUM_LENGTHS_M,
+  projectileDragDerivative,
   DOUBLE_PENDULUM_SECOND_MASS_RATIO,
   rk4Step,
   type PhysicsParams,
@@ -131,6 +132,39 @@ describe('added mechanism dynamics', () => {
     expect(maxPosition).toBeGreaterThan(0.25);
     expect(maxPosition).toBeLessThan(0.6);
     expect(state.every(Number.isFinite)).toBe(true);
+  });
+
+  it('integrates quadratic projectile drag with the correct limiting behavior', () => {
+    const base: PhysicsParams = {
+      mass: 0.08,
+      stiffness: 0,
+      damping: 0,
+      gravity: 9.81,
+      dragCoefficient: 0.47,
+      airDensity: 1.225,
+      crossSection: 0.01,
+    };
+    const fly = (params: PhysicsParams) => {
+      let state = [0, 0.18, 9, 7.5, 0, 9, 7.5];
+      let apex = state[1];
+      const dt = 1 / 480;
+      for (let step = 0; step < 4 * 480; step += 1) {
+        state = rk4Step(state, step * dt, dt, (s, time) => projectileDragDerivative(s, time, params));
+        apex = Math.max(apex, state[1]);
+        if (state[4] > 0.35 && state[1] < 0.015 && state[3] < 0) {
+          break;
+        }
+      }
+      return { state, apex };
+    };
+
+    const vacuum = fly({ ...base, dragCoefficient: 0 });
+    const drag = fly(base);
+    const analyticRange = 9 * ((7.5 + Math.sqrt(7.5 * 7.5 + 2 * 9.81 * 0.18)) / 9.81);
+    expect(Math.abs(vacuum.state[0] - analyticRange) / analyticRange).toBeLessThan(0.002);
+    expect(drag.state[0]).toBeLessThan(vacuum.state[0] * 0.86);
+    expect(drag.apex).toBeLessThan(vacuum.apex);
+    expect(drag.state.every(Number.isFinite)).toBe(true);
   });
 });
 

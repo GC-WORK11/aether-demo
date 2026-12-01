@@ -4,7 +4,8 @@ export type MechanismId =
   | 'double-pendulum'
   | 'cart-pole'
   | 'coupled-oscillators'
-  | 'suspension';
+  | 'suspension'
+  | 'projectile-drag';
 
 export interface PhysicsParams {
   stiffness: number;
@@ -16,6 +17,11 @@ export interface PhysicsParams {
   length?: number;
   driveAmplitude?: number;
   driveFrequency?: number;
+  dragCoefficient?: number;
+  airDensity?: number;
+  crossSection?: number;
+  launchSpeed?: number;
+  launchAngle?: number;
 }
 
 export interface MechanismDefinition {
@@ -25,6 +31,8 @@ export interface MechanismDefinition {
   initialState: number[];
   description: string;
   derivatives: (state: readonly number[], t: number, params: PhysicsParams) => number[];
+  initialStateForParams?: (params: PhysicsParams) => number[];
+  resetCondition?: (state: readonly number[]) => boolean;
 }
 
 export const DEFAULT_PARAMS: Record<MechanismId, PhysicsParams> = {
@@ -78,6 +86,17 @@ export const DEFAULT_PARAMS: Record<MechanismId, PhysicsParams> = {
     gravity: 9.81,
     driveAmplitude: 0.045,
     driveFrequency: 1.05,
+  },
+  'projectile-drag': {
+    stiffness: 0,
+    damping: 0,
+    mass: 0.08,
+    gravity: 9.81,
+    dragCoefficient: 0.47,
+    airDensity: 1.225,
+    crossSection: 0.01,
+    launchSpeed: 12,
+    launchAngle: 40,
   },
 };
 
@@ -246,6 +265,29 @@ export function suspensionDerivative(
   return [v, acceleration, 1];
 }
 
+export function projectileDragDerivative(
+  state: readonly number[],
+  _t: number,
+  params: PhysicsParams,
+): number[] {
+  const [, , vx, vy] = state;
+  const mass = Math.max(1e-6, params.mass);
+  const dragCoefficient = Math.max(0, params.dragCoefficient ?? 0.47);
+  const airDensity = Math.max(0, params.airDensity ?? 1.225);
+  const crossSection = Math.max(0, params.crossSection ?? 0.0043);
+  const speed = Math.hypot(vx, vy);
+  const dragAcceleration = (0.5 * airDensity * dragCoefficient * crossSection * speed) / mass;
+  return [vx, vy, -dragAcceleration * vx, -params.gravity - dragAcceleration * vy, 1, 0, 0];
+}
+
+export function projectileInitialState(params: PhysicsParams): number[] {
+  const speed = Math.max(0.1, params.launchSpeed ?? 12);
+  const angle = ((params.launchAngle ?? 40) * Math.PI) / 180;
+  const vx = speed * Math.cos(angle);
+  const vy = speed * Math.sin(angle);
+  return [0, 0.18, vx, vy, 0, vx, vy];
+}
+
 export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
   'spring-cart': {
     id: 'spring-cart',
@@ -294,6 +336,16 @@ export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
     initialState: [0.08, 0, 0],
     description: 'A suspended mass driven by a moving road profile.',
     derivatives: suspensionDerivative,
+  },
+  'projectile-drag': {
+    id: 'projectile-drag',
+    name: 'projectile with quadratic drag',
+    shortName: 'flight',
+    initialState: projectileInitialState(DEFAULT_PARAMS['projectile-drag']),
+    description: 'A repeated throw integrating gravity and quadratic air resistance; the faint reference is the same throw without drag.',
+    derivatives: projectileDragDerivative,
+    initialStateForParams: projectileInitialState,
+    resetCondition: (state) => state[4] > 0.35 && state[1] < 0.015 && state[3] < 0,
   },
 };
 

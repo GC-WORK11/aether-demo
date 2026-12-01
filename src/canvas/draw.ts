@@ -685,6 +685,151 @@ export function drawSuspension(
   ctx.restore();
 }
 
+
+export function projectilePosition(
+  state: readonly number[],
+  width: number,
+  height: number,
+  gravity = 9.81,
+): {
+  x: number;
+  y: number;
+  vacuumX: number;
+  vacuumY: number;
+  originX: number;
+  groundY: number;
+  scale: number;
+} {
+  const scale = Math.max(24, Math.min(width / 11, height / 5.3, 78));
+  const originX = width * 0.08;
+  const groundY = height * 0.78;
+  const clock = state[4] ?? 0;
+  const initialY = 0.18;
+  const initialVx = state[5] ?? 9;
+  const initialVy = state[6] ?? 7.5;
+  const vacuumWorldX = initialVx * clock;
+  const vacuumWorldY = initialY + initialVy * clock - 0.5 * gravity * clock * clock;
+  return {
+    x: originX + state[0] * scale,
+    y: groundY - state[1] * scale,
+    vacuumX: originX + vacuumWorldX * scale,
+    vacuumY: groundY - vacuumWorldY * scale,
+    originX,
+    groundY,
+    scale,
+  };
+}
+
+export function drawProjectileDrag(
+  ctx: CanvasRenderingContext2D,
+  state: readonly number[],
+  width: number,
+  height: number,
+  options: { trail?: Array<{ x: number; y: number }>; gravity?: number } = {},
+): void {
+  const gravity = options.gravity ?? 9.81;
+  const position = projectilePosition(state, width, height, gravity);
+  const clock = state[4] ?? 0;
+  const initialVx = state[5] ?? 9;
+  const initialVy = state[6] ?? 7.5;
+  const radius = Math.max(9, Math.min(width, height) * 0.026);
+
+  strokePath(ctx, 'rgba(45, 41, 36, 0.13)', 2.2, () => {
+    ctx.moveTo(width * 0.04, position.groundY);
+    ctx.lineTo(width * 0.96, position.groundY);
+  });
+  ctx.save();
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.09)';
+  ctx.lineWidth = 1.2;
+  ctx.fillStyle = 'rgba(45, 41, 36, 0.34)';
+  ctx.font = '600 9px Inter, system-ui, sans-serif';
+  for (let meter = 0; meter <= 10; meter += 1) {
+    const x = position.originX + meter * position.scale;
+    if (x > width * 0.96) {
+      break;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x, position.groundY);
+    ctx.lineTo(x, position.groundY + 7);
+    ctx.stroke();
+    if (meter % 2 === 0) {
+      ctx.fillText(`${meter} m`, x - 7, position.groundY + 20);
+    }
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(112, 139, 95, 0.28)';
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([3, 8]);
+  ctx.beginPath();
+  let started = false;
+  const vacuumLanding = (initialVy + Math.sqrt(initialVy * initialVy + 2 * gravity * 0.18)) / gravity;
+  for (let index = 0; index <= 90; index += 1) {
+    const t = (vacuumLanding * index) / 90;
+    const x = position.originX + initialVx * t * position.scale;
+    const y = position.groundY - (0.18 + initialVy * t - 0.5 * gravity * t * t) * position.scale;
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(79, 111, 67, 0.52)';
+  ctx.font = '600 10px Inter, system-ui, sans-serif';
+  ctx.fillText('no-drag reference', width * 0.08, height * 0.14);
+  ctx.restore();
+
+  if (options.trail) {
+    drawTrail(ctx, options.trail, 'rgba(217, 130, 91, ALPHA)', 4.8);
+  }
+
+  strokePath(ctx, palette.leafDeep, 4.5, () => {
+    ctx.moveTo(position.originX - 8, position.groundY);
+    ctx.lineTo(position.originX - 8, position.groundY - 28);
+    ctx.lineTo(position.originX + 9, position.groundY - 19);
+  });
+  circle(ctx, position.originX - 8, position.groundY, 5.5, palette.leaf, 'rgba(45,41,36,0.25)', 1.1);
+
+  const vx = state[2] ?? 0;
+  const vy = state[3] ?? 0;
+  const speed = Math.hypot(vx, vy);
+  if (speed > 0.2) {
+    const arrowLength = Math.min(46, 12 + speed * 2.4);
+    const ux = -vx / speed;
+    const uy = vy / speed;
+    const endX = position.x + ux * arrowLength;
+    const endY = position.y + uy * arrowLength;
+    strokePath(ctx, 'rgba(79, 111, 67, 0.48)', 2.2, () => {
+      ctx.moveTo(position.x, position.y);
+      ctx.lineTo(endX, endY);
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - ux * 7 - uy * 4, endY - uy * 7 + ux * 4);
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - ux * 7 + uy * 4, endY - uy * 7 - ux * 4);
+    });
+  }
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(45, 41, 36, 0.09)';
+  ctx.beginPath();
+  ctx.ellipse(position.x, position.groundY + 4, radius * 1.1, radius * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  circle(ctx, position.x, position.y, radius, palette.terracotta);
+
+  if (clock < 0.08) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(79, 111, 67, 0.58)';
+    ctx.font = '600 10px Inter, system-ui, sans-serif';
+    ctx.fillText('new throw', position.originX - 12, position.groundY - 42);
+    ctx.restore();
+  }
+}
+
 export function drawMechanism(
   ctx: CanvasRenderingContext2D,
   mechanism: MechanismId,
@@ -692,7 +837,7 @@ export function drawMechanism(
   width: number,
   height: number,
   trail?: Array<{ x: number; y: number }>,
-  params?: { length?: number; driveAmplitude?: number; driveFrequency?: number },
+  params?: { length?: number; driveAmplitude?: number; driveFrequency?: number; gravity?: number },
 ): void {
   if (mechanism === 'spring-cart') {
     drawSpringCart(ctx, state[0], width, height, { trail });
@@ -704,6 +849,8 @@ export function drawMechanism(
     drawCartPole(ctx, state, width, height, { trail, poleLength: params?.length });
   } else if (mechanism === 'coupled-oscillators') {
     drawCoupledOscillators(ctx, state, width, height, { trail });
+  } else if (mechanism === 'projectile-drag') {
+    drawProjectileDrag(ctx, state, width, height, { trail, gravity: params?.gravity });
   } else {
     drawSuspension(ctx, state, width, height, {
       trail,
@@ -718,7 +865,7 @@ export function mechanismEndPoint(
   state: readonly number[],
   width: number,
   height: number,
-  params: { length?: number; driveAmplitude?: number; driveFrequency?: number } = {},
+  params: { length?: number; driveAmplitude?: number; driveFrequency?: number; gravity?: number } = {},
 ): { x: number; y: number } {
   if (mechanism === 'spring-cart') {
     const position = cartPosition(state[0], width, height);
@@ -739,6 +886,10 @@ export function mechanismEndPoint(
   if (mechanism === 'coupled-oscillators') {
     const position = coupledPositions(state, width, height);
     return { x: position.x2, y: position.y - 28 };
+  }
+  if (mechanism === 'projectile-drag') {
+    const position = projectilePosition(state, width, height, params.gravity);
+    return { x: position.x, y: position.y };
   }
   const position = suspensionPosition(state, width, height, params.driveAmplitude, params.driveFrequency);
   return { x: position.massX + 34, y: position.massY };
