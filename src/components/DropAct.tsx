@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_PARAMS, MECHANISMS, type MechanismId, type PhysicsParams } from '../physics/mechanisms';
-import { LiveMechanismCanvas, usePrefersReducedMotion } from './LiveMechanismCanvas';
+import { LiveMechanismCanvas, supportsDirectManipulation, usePrefersReducedMotion } from './LiveMechanismCanvas';
 
 interface HeroVoice {
   id: MechanismId;
@@ -113,6 +113,7 @@ export function DropAct() {
           trailLength={voice.id === 'double-pendulum' ? 190 : 150}
           prewarmSeconds={voice.prewarmSeconds}
           testId="drop-canvas"
+          interactive={supportsDirectManipulation(voice.id)}
         />
       </div>
       <div className="scroll-hint" aria-hidden="true">

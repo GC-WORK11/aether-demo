@@ -6,10 +6,13 @@ import {
   coupledPositions,
   doublePendulumPositions,
   drawMechanism,
+  drawPhasePortrait,
   mechanismEndPoint,
   pendulumPosition,
+  phaseCoordinate,
   prepareContext,
   suspensionPosition,
+  type PhaseSample,
 } from '../canvas/draw';
 import {
   DOUBLE_PENDULUM_LENGTHS_M,
@@ -31,6 +34,7 @@ interface LiveMechanismCanvasProps {
   prewarmSeconds?: number;
   testId?: string;
   interactive?: boolean;
+  showPhase?: boolean;
 }
 
 interface SimulationMemory {
@@ -38,6 +42,7 @@ interface SimulationMemory {
   state: number[];
   t: number;
   trail: Array<{ x: number; y: number }>;
+  phaseTrail: PhaseSample[];
 }
 
 interface DragTarget {
@@ -298,6 +303,18 @@ function applyDragValue(state: number[], target: DragTarget, value: DragValue, v
   }
 }
 
+function recordPhaseSample(simulation: SimulationMemory): void {
+  const coordinate = phaseCoordinate(simulation.mechanism, simulation.state);
+  const sample = { position: coordinate.position, velocity: coordinate.velocity };
+  const last = simulation.phaseTrail[simulation.phaseTrail.length - 1];
+  if (!last || Math.hypot(sample.position - last.position, sample.velocity - last.velocity) > 0.006) {
+    simulation.phaseTrail.push(sample);
+    if (simulation.phaseTrail.length > 190) {
+      simulation.phaseTrail.shift();
+    }
+  }
+}
+
 export function usePrefersReducedMotion(): boolean {
   const [matches, setMatches] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -324,6 +341,7 @@ export function LiveMechanismCanvas({
   prewarmSeconds = 0,
   testId,
   interactive = false,
+  showPhase = false,
 }: LiveMechanismCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
@@ -336,11 +354,14 @@ export function LiveMechanismCanvas({
 
   const createSimulation = useCallback((): SimulationMemory => {
     const definition = MECHANISMS[mechanism];
+    const startingState = Array.from(initialState ?? definition.initialStateForParams?.(paramsRef.current) ?? definition.initialState);
+    const startingPhase = phaseCoordinate(mechanism, startingState);
     const simulation: SimulationMemory = {
       mechanism,
-      state: Array.from(initialState ?? definition.initialStateForParams?.(paramsRef.current) ?? definition.initialState),
+      state: startingState,
       t: 0,
       trail: [],
+      phaseTrail: [{ position: startingPhase.position, velocity: startingPhase.velocity }],
     };
 
     const canvas = canvasRef.current;
@@ -356,7 +377,9 @@ export function LiveMechanismCanvas({
         simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
         simulation.t = 0;
         simulation.trail = [];
+        simulation.phaseTrail = [];
       }
+      recordPhaseSample(simulation);
       if (metrics) {
         const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
         const lastPoint = simulation.trail[simulation.trail.length - 1];
@@ -380,9 +403,17 @@ export function LiveMechanismCanvas({
     const { ctx, metrics } = prepareContext(canvas);
     clearCanvas(ctx, metrics.width, metrics.height);
     drawMechanism(ctx, mechanism, simulation.state, metrics.width, metrics.height, simulation.trail, paramsRef.current);
+    if (showPhase) {
+      const phase = phaseCoordinate(mechanism, simulation.state);
+      drawPhasePortrait(ctx, simulation.phaseTrail, metrics.width, {
+        positionLabel: phase.positionLabel,
+        velocityLabel: phase.velocityLabel,
+      });
+      canvas.dataset.phaseSamples = String(simulation.phaseTrail.length);
+    }
     canvas.dataset.state = simulation.state.map((value) => value.toFixed(6)).join(',');
     canvas.dataset.time = simulation.t.toFixed(4);
-  }, [mechanism]);
+  }, [mechanism, showPhase]);
 
   useEffect(() => {
     simulationRef.current = createSimulation();
@@ -439,6 +470,7 @@ export function LiveMechanismCanvas({
         offset,
       };
       applyDragValue(simulation.state, target, initialValue, 0);
+      recordPhaseSample(simulation);
       simulation.trail = [];
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = 'grabbing';
@@ -476,6 +508,7 @@ export function LiveMechanismCanvas({
       active.lastValue = value;
       active.lastTime = now;
       applyDragValue(simulation.state, active.target, value, 0);
+      recordPhaseSample(simulation);
       draw();
     };
 
@@ -489,6 +522,7 @@ export function LiveMechanismCanvas({
         const currentValue = currentDragValue(active.target, simulation.state);
         if (currentValue !== null) {
           applyDragValue(simulation.state, active.target, currentValue, active.velocity);
+          recordPhaseSample(simulation);
         }
       }
       dragRef.current = null;
@@ -575,10 +609,12 @@ export function LiveMechanismCanvas({
           simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
           simulation.t = 0;
           simulation.trail = [];
+          simulation.phaseTrail = [];
         }
       } else {
         accumulator = 0;
       }
+      recordPhaseSample(simulation);
 
       const { metrics } = prepareContext(canvas);
       const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);

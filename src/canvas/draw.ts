@@ -830,6 +830,115 @@ export function drawProjectileDrag(
   }
 }
 
+export interface PhaseSample {
+  position: number;
+  velocity: number;
+}
+
+export function phaseCoordinate(
+  mechanism: MechanismId,
+  state: readonly number[],
+): PhaseSample & { positionLabel: string; velocityLabel: string } {
+  if (mechanism === 'pendulum') {
+    return { position: state[0], velocity: state[1], positionLabel: 'θ', velocityLabel: 'ω' };
+  }
+  if (mechanism === 'double-pendulum') {
+    return { position: state[0], velocity: state[1], positionLabel: 'θ₁', velocityLabel: 'ω₁' };
+  }
+  if (mechanism === 'cart-pole') {
+    return { position: state[2], velocity: state[3], positionLabel: 'θ', velocityLabel: 'ω' };
+  }
+  if (mechanism === 'projectile-drag') {
+    return { position: state[1], velocity: state[3], positionLabel: 'y', velocityLabel: 'v_y' };
+  }
+  return { position: state[0], velocity: state[1], positionLabel: 'x', velocityLabel: 'v' };
+}
+
+export function drawPhasePortrait(
+  ctx: CanvasRenderingContext2D,
+  samples: readonly PhaseSample[],
+  width: number,
+  labels: { positionLabel: string; velocityLabel: string },
+): void {
+  if (samples.length === 0) {
+    return;
+  }
+  const compact = width < 520;
+  const plotWidth = compact ? 116 : 148;
+  const plotHeight = compact ? 74 : 88;
+  const outerX = width - plotWidth - (compact ? 12 : 18);
+  const outerY = compact ? 12 : 18;
+  const left = outerX + 15;
+  const right = outerX + plotWidth - 10;
+  const top = outerY + 17;
+  const bottom = outerY + plotHeight - 15;
+
+  const positions = samples.map((sample) => sample.position);
+  const velocities = samples.map((sample) => sample.velocity);
+  const padRange = (values: number[]): [number, number] => {
+    let min = Math.min(...values, 0);
+    let max = Math.max(...values, 0);
+    if (max - min < 0.08) {
+      const center = (max + min) / 2;
+      min = center - 0.04;
+      max = center + 0.04;
+    }
+    const padding = (max - min) * 0.12;
+    return [min - padding, max + padding];
+  };
+  const [minPosition, maxPosition] = padRange(positions);
+  const [minVelocity, maxVelocity] = padRange(velocities);
+  const xFor = (value: number) => left + ((value - minPosition) / (maxPosition - minPosition)) * (right - left);
+  const yFor = (value: number) => bottom - ((value - minVelocity) / (maxVelocity - minVelocity)) * (bottom - top);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 248, 237, 0.62)';
+  ctx.strokeStyle = 'rgba(45, 41, 36, 0.12)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(outerX, outerY, plotWidth, plotHeight, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  if (minPosition < 0 && maxPosition > 0) {
+    strokePath(ctx, 'rgba(45, 41, 36, 0.1)', 1, () => {
+      const zeroX = xFor(0);
+      ctx.moveTo(zeroX, top);
+      ctx.lineTo(zeroX, bottom);
+    });
+  }
+  if (minVelocity < 0 && maxVelocity > 0) {
+    strokePath(ctx, 'rgba(45, 41, 36, 0.1)', 1, () => {
+      const zeroY = yFor(0);
+      ctx.moveTo(left, zeroY);
+      ctx.lineTo(right, zeroY);
+    });
+  }
+
+  if (samples.length > 1) {
+    strokePath(ctx, 'rgba(112, 139, 95, 0.62)', 1.6, () => {
+      samples.forEach((sample, index) => {
+        const x = xFor(sample.position);
+        const y = yFor(sample.velocity);
+        if (index === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+    });
+  }
+  const current = samples[samples.length - 1];
+  circle(ctx, xFor(current.position), yFor(current.velocity), compact ? 3 : 3.6, palette.terracotta);
+
+  ctx.fillStyle = 'rgba(45, 41, 36, 0.46)';
+  ctx.font = `${compact ? 8.5 : 9.5}px Inter, system-ui, sans-serif`;
+  ctx.fillText('phase', outerX + 10, outerY + 11);
+  ctx.fillText(labels.positionLabel, right - 4, outerY + plotHeight - 4);
+  ctx.fillText(labels.velocityLabel, outerX + 4, top - 3);
+  ctx.restore();
+}
+
 export function drawMechanism(
   ctx: CanvasRenderingContext2D,
   mechanism: MechanismId,

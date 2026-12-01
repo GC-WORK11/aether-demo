@@ -73,6 +73,7 @@ async function readCanvasState(page, testId) {
       .split(',')
       .map(Number),
     sampleCount: Number(element.dataset.sampleCount ?? '0'),
+    phaseSamples: Number(element.dataset.phaseSamples ?? '0'),
   }));
 }
 
@@ -262,6 +263,28 @@ const reducedStill = await readCanvasState(reduced, 'drop-canvas');
 const reducedOptIn = reduced.getByRole('button', { name: 'set in motion' });
 assert(await reducedOptIn.isVisible(), 'reduced-motion opt-in control is not visible');
 assert(Math.abs(reducedStill.time - reducedBefore.time) < 0.001, `reduced-motion hero advanced before opt-in: ${reducedBefore.time} -> ${reducedStill.time}`);
+const heroDragStart = await reduced.locator('[data-testid="drop-canvas"]').evaluate((element) => {
+  const rect = element.getBoundingClientRect();
+  return {
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    state: String(element.dataset.state ?? '').split(',').map(Number),
+  };
+});
+const heroPoint = playgroundDragPoint('double-pendulum', heroDragStart.state, heroDragStart.rect.width, heroDragStart.rect.height);
+const heroX = heroDragStart.rect.x + heroPoint.x;
+const heroY = heroDragStart.rect.y + heroPoint.y;
+await reduced.mouse.move(heroX, heroY);
+await reduced.mouse.down();
+await reduced.mouse.move(heroX + 70, heroY - 70, { steps: 7 });
+await reduced.waitForTimeout(50);
+const heroDuring = await readCanvasState(reduced, 'drop-canvas');
+const heroDuringInteraction = await reduced.locator('[data-testid="drop-canvas"]').evaluate((element) => element.dataset.interaction);
+await reduced.mouse.up();
+await reduced.waitForTimeout(80);
+const heroAfterInteraction = await reduced.locator('[data-testid="drop-canvas"]').evaluate((element) => element.dataset.interaction);
+assert(heroDuringInteraction === 'dragging' && heroAfterInteraction === 'released', `hero direct manipulation did not engage: ${heroDuringInteraction}/${heroAfterInteraction}`);
+assert(distance(heroDragStart.state, heroDuring.state) > 0.03, `hero drag did not change double-pendulum state: ${heroDragStart.state} -> ${heroDuring.state}`);
+summary.heroDrag = { before: heroDragStart.state, during: heroDuring.state };
 summary.screenshots.push(await screenshot(reduced, 'reduced-motion-hero.png'));
 await reducedOptIn.click();
 await reduced.waitForTimeout(650);
@@ -339,6 +362,7 @@ for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pol
   const state = await readCanvasState(desktop, 'playground-canvas');
   assert(state.state.every(Number.isFinite), `${mechanism} playground state became non-finite`);
   assert(state.time > 0.2, `${mechanism} playground did not advance within a fraction of a second`);
+  assert(state.phaseSamples > 4, `${mechanism} phase portrait did not accumulate integrated samples: ${state.phaseSamples}`);
   mechanismReports[mechanism] = {
     state,
     sliderCount: await desktop.locator('[data-param]').count(),
@@ -366,6 +390,7 @@ const scenarioReports = {};
 for (const scenario of ['swing', 'bridge', 'clock', 'paper-plane', 'resonant-road']) {
   await desktop.locator(`[data-scenario="${scenario}"]`).click();
   await desktop.waitForTimeout(650);
+  assert(await desktop.locator(`[data-scenario="${scenario}"]`).getAttribute('aria-pressed') === 'true', `${scenario} preset did not expose its active state`);
   const state = await readCanvasState(desktop, 'playground-canvas');
   assert(state.state.every(Number.isFinite), `${scenario} preset state became non-finite`);
   assert(state.time > 0.15, `${scenario} preset did not respond immediately`);
@@ -373,6 +398,8 @@ for (const scenario of ['swing', 'bridge', 'clock', 'paper-plane', 'resonant-roa
 }
 assert(Math.abs(scenarioReports['paper-plane'].state[5] - 10 * Math.cos(32 * Math.PI / 180)) < 0.01, `paper plane launch vx mismatch: ${scenarioReports['paper-plane'].state[5]}`);
 assert(Math.abs(scenarioReports['paper-plane'].state[6] - 10 * Math.sin(32 * Math.PI / 180)) < 0.01, `paper plane launch vy mismatch: ${scenarioReports['paper-plane'].state[6]}`);
+await desktop.locator('[data-param="stiffness"] input').fill('70');
+assert(await desktop.locator('[data-scenario="resonant-road"]').getAttribute('aria-pressed') === 'false', 'active preset did not clear after a parameter edit');
 summary.playground.mechanisms = mechanismReports;
 summary.playground.scenarios = scenarioReports;
 await desktop.locator('[data-mechanism="spring-cart"]').click();
@@ -511,6 +538,7 @@ fs.writeFileSync(path.join(outputDir, 'summary.json'), `${JSON.stringify(summary
 console.log(JSON.stringify({
   ok: true,
   heroStateDelta: summary.hero.stateDelta,
+  heroDragDelta: distance(summary.heroDrag.before, summary.heroDrag.during),
   extraction: firstExtraction.rows.map((row) => ({
     parameter: row.parameter,
     learned: row.learned,

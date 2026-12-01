@@ -231,6 +231,7 @@ export function PlaygroundAct() {
   const [paramsByMechanism, setParamsByMechanism] = useState<Record<MechanismId, PhysicsParams>>(DEFAULT_PARAMS);
   const [initialStates, setInitialStates] = useState<Record<MechanismId, number[]>>(initialStateMap);
   const [resetIndex, setResetIndex] = useState(0);
+  const [activeScenario, setActiveScenario] = useState<string | null>(null);
   const [motionRunning, setMotionRunning] = useState(
     () => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
@@ -242,6 +243,7 @@ export function PlaygroundAct() {
   );
 
   const updateParam = (key: ParamKey, value: number) => {
+    setActiveScenario(null);
     setParamsByMechanism((current) => ({
       ...current,
       [mechanism]: {
@@ -262,6 +264,7 @@ export function PlaygroundAct() {
       [scenario.mechanism]: [...scenario.initialState],
     }));
     setResetIndex((value) => value + 1);
+    setActiveScenario(scenario.id);
     setMotionRunning(true);
   };
 
@@ -273,6 +276,7 @@ export function PlaygroundAct() {
       [mechanism]: [...resetState],
     }));
     setResetIndex((value) => value + 1);
+    setActiveScenario(null);
   };
 
   return (
@@ -296,6 +300,7 @@ export function PlaygroundAct() {
             trailLength={mechanism === 'double-pendulum' ? 170 : 120}
             testId="playground-canvas"
             interactive={supportsDirectManipulation(mechanism)}
+            showPhase
           />
           <div className="canvas-caption">
             <span>{MECHANISMS[mechanism].description}</span>
@@ -326,6 +331,8 @@ export function PlaygroundAct() {
                 <button
                   key={scenario.id}
                   type="button"
+                  className={activeScenario === scenario.id && scenario.mechanism === mechanism ? 'selected' : ''}
+                  aria-pressed={activeScenario === scenario.id && scenario.mechanism === mechanism}
                   onClick={() => applyScenario(scenario)}
                   data-scenario={scenario.id}
                 >
