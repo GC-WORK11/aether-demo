@@ -161,10 +161,15 @@ function drawOscilloscope(
   if (liveFrequencyHz !== undefined) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(79, 111, 67, 0.72)';
+    const compactFrequencyLabel = width < 520;
     ctx.fillText(
       liveFrequencyHz && liveFrequencyHz > 0.05
-        ? `dominant frequency forming · ${liveFrequencyHz.toFixed(2)} Hz`
-        : 'dominant frequency forming',
+        ? compactFrequencyLabel
+          ? `${liveFrequencyHz.toFixed(2)} Hz forming`
+          : `dominant frequency forming · ${liveFrequencyHz.toFixed(2)} Hz`
+        : compactFrequencyLabel
+          ? 'frequency forming'
+          : 'dominant frequency forming',
       right,
       top - 5,
     );
@@ -304,6 +309,68 @@ function LiveSpectrumPlot({ spectrum, dominantHz }: { spectrum: readonly Spectru
       )}
       <text x={left} y={height - 1} className="plot-label tiny-label">
         frequency spectrum forming
+      </text>
+    </svg>
+  );
+}
+
+function clampedErrorPercent(learned: number, truth: number): number {
+  return Math.min(100, Math.max(0.1, percentError(learned, truth)));
+}
+
+function LiveConvergencePlot({ entries, truth }: { entries: readonly ConvergenceEntry[]; truth: PhysicsParams }) {
+  const width = 260;
+  const height = 58;
+  const left = 10;
+  const right = width - 8;
+  const top = 10;
+  const bottom = height - 13;
+  const logMin = Math.log10(0.1);
+  const logMax = Math.log10(100);
+  const yFor = (error: number) => {
+    const amount = (Math.log10(error) - logMin) / (logMax - logMin);
+    return bottom - amount * (bottom - top);
+  };
+  const xFor = (t: number) => left + (t / EXTRACTION_DURATION_S) * (right - left);
+  const series = [
+    { key: 'stiffness' as const, label: 'k', className: 'convergence-stiffness' },
+    { key: 'damping' as const, label: 'c', className: 'convergence-damping' },
+    { key: 'mass' as const, label: 'm', className: 'convergence-mass' },
+  ];
+
+  return (
+    <svg className="live-convergence-plot" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Live parameter error convergence">
+      {[100, 10, 1, 0.1].map((error) => (
+        <line key={error} x1={left} x2={right} y1={yFor(error)} y2={yFor(error)} className="plot-axis faint-axis" />
+      ))}
+      {entries.length === 0 ? (
+        <text x={left} y={(top + bottom) / 2 + 2} className="plot-label tiny-label">
+          error convergence forming
+        </text>
+      ) : (
+        series.map((item, index) => {
+          const path = entries
+            .map((entry, entryIndex) => {
+              const x = xFor(entry.t);
+              const y = yFor(clampedErrorPercent(entry.result.learned[item.key], truth[item.key]));
+              return `${entryIndex === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`;
+            })
+            .join(' ');
+          const finalEntry = entries[entries.length - 1];
+          const finalY = yFor(clampedErrorPercent(finalEntry.result.learned[item.key], truth[item.key]));
+          return (
+            <g key={item.key}>
+              <path d={path} className={`convergence-line live-convergence-line ${item.className}`} />
+              <circle cx={xFor(finalEntry.t)} cy={finalY} r="2.4" className={`convergence-dot ${item.className}`} />
+              <text x={width - 34 + index * 11} y="9" className="plot-label tiny-label">
+                {item.label}
+              </text>
+            </g>
+          );
+        })
+      )}
+      <text x={left} y={height - 1} className="plot-label tiny-label">
+        error convergence · log scale
       </text>
     </svg>
   );
@@ -452,8 +519,15 @@ export function ExtractionAct() {
     setRunId((value) => value + 1);
     setPhase('observing');
     window.setTimeout(() => {
-      if (window.innerWidth < 720) {
-        canvasRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+      const canvas = canvasRef.current;
+      const instrument = canvas?.closest('.extraction-instrument');
+      const rect = (instrument ?? canvas)?.getBoundingClientRect();
+      if (!canvas || !rect) {
+        return;
+      }
+      const needsScroll = rect.bottom > window.innerHeight - 16 || rect.top < 16;
+      if (needsScroll) {
+        canvas.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
       }
     }, 60);
   }, [reducedMotion]);
@@ -718,7 +792,7 @@ export function ExtractionAct() {
           )}
         </div>
 
-        <div className="instrument extraction-instrument">
+        <div className={`instrument extraction-instrument ${phase === 'observing' ? 'is-observing' : ''}`}>
           <canvas
             ref={canvasRef}
             className="mechanism-canvas extraction-canvas"
@@ -727,8 +801,13 @@ export function ExtractionAct() {
             data-testid="extraction-canvas"
           />
           {phase === 'observing' && (
-            <div className="instrument-live-spectrum">
-              <LiveSpectrumPlot spectrum={liveSpectrum} dominantHz={liveFrequency} />
+            <div className="observation-readout" data-testid="observation-readout">
+              <div className="instrument-live-spectrum">
+                <LiveSpectrumPlot spectrum={liveSpectrum} dominantHz={liveFrequency} />
+              </div>
+              <div className="instrument-live-convergence">
+                <LiveConvergencePlot entries={convergence} truth={truth} />
+              </div>
             </div>
           )}
           <div className="canvas-caption">

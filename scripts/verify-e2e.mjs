@@ -98,6 +98,13 @@ async function runExtraction(page, label, screenshots) {
   assert(/Hz/.test(liveEstimates), `dominant frequency did not emerge during observation: ${liveEstimates}`);
   assert(/k error [\d.]+%/.test(liveEstimates) && /c error [\d.]+%/.test(liveEstimates) && /m error [\d.]+%/.test(liveEstimates), `live parameter errors missing: ${liveEstimates}`);
   assert((await page.locator('.instrument-live-spectrum .live-spectrum-plot').count()) === 1, 'live frequency spectrum is not visible during observation');
+  assert((await page.locator('.instrument-live-convergence .live-convergence-plot').count()) === 1, 'live convergence plot is not visible during observation');
+  assert((await page.locator('.live-convergence-plot circle').count()) >= 3, 'live convergence plot has no parameter estimates');
+  const readoutVisible = await page.locator('[data-testid="observation-readout"]').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+  });
+  assert(readoutVisible, 'observation readout is outside the viewport after auto-scroll');
   if (screenshots) {
     await page.locator('[data-testid="extraction-canvas"]').scrollIntoViewIfNeeded();
     summary.screenshots.push(await screenshot(page, `${label}-observing.png`));
