@@ -219,7 +219,7 @@ export function drawSpringCart(
       const radius = 1.8 + age * 3.2;
       ctx.fillStyle = `rgba(217, 130, 91, ${alpha})`;
       ctx.beginPath();
-      ctx.arc(point.x, cartY - cartHeight * 1.22, radius, 0, Math.PI * 2);
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.restore();
