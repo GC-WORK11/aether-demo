@@ -688,6 +688,11 @@ input[type='range']::-moz-range-thumb {
     min-block-size: 58svh;
   }
 
+  .extraction-act,
+  .playground-act {
+    padding-block: clamp(4rem, 9vh, 6rem);
+  }
+
   .extraction-copy {
     max-inline-size: 43rem;
   }
@@ -755,8 +760,8 @@ input[type='range']::-moz-range-thumb {
     flex-direction: column;
   }
 
-  .primary-action,
-  .text-action {
+  .button-row .primary-action,
+  .button-row .text-action {
     inline-size: 100%;
     text-align: center;
   }
