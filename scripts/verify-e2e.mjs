@@ -111,9 +111,15 @@ async function runExtraction(page, label, screenshots) {
     summary.screenshots.push(await screenshot(page, `${label}-observing.png`));
   }
   await page.waitForSelector('[data-testid="extraction-results"]', { timeout: 9000 });
-  await page.waitForTimeout(250);
+  assert((await page.locator('[data-testid="analysis-reveal"]').getAttribute('data-settled')) === 'false', 'analysis reveal did not begin in the settling state');
+  const settlingStatus = await page.locator('[data-testid="extraction-status"]').innerText();
+  assert(settlingStatus.includes('settling final fit'), `settling status missing: ${settlingStatus}`);
+  const initialRows = await parseExtractionRows(page);
+  await page.waitForSelector('[data-testid="analysis-reveal"][data-settled="true"]', { timeout: 3200 });
+  await page.waitForTimeout(180);
   assert((await page.locator('.residual-plot').count()) === 1, 'final residual plot is missing');
   const rows = await parseExtractionRows(page);
+  assert(JSON.stringify(initialRows) !== JSON.stringify(rows), 'result table did not replay convergence before settling');
   const status = await page.locator('[data-testid="extraction-status"]').innerText();
   const rmseMatch = status.match(/fit rmse ([\d.]+) mm/);
   const residualText = await page.locator('.residual-plot').textContent();

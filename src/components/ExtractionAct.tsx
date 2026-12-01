@@ -536,7 +536,15 @@ function formatSensitivity(value: number): string {
   return Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : 'unbounded';
 }
 
-function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsParams }) {
+function ResultTable({
+  result,
+  truth,
+  revealProgress,
+}: {
+  result: InverseResult;
+  truth: PhysicsParams;
+  revealProgress: number;
+}) {
   const rows = [
     {
       key: 'stiffness' as const,
@@ -566,25 +574,30 @@ function ResultTable({ result, truth }: { result: InverseResult; truth: PhysicsP
 
   return (
     <div className="result-table" data-testid="extraction-results">
+      <small className="settle-note">{revealProgress >= 1 ? 'final fit' : 'replaying measured convergence'}</small>
       <div className="result-row result-head">
         <span>parameter</span>
         <span>learned</span>
         <span>true</span>
         <span>error</span>
       </div>
-      {rows.map((row) => (
-        <div className="result-row" key={row.label} data-parameter={row.label}>
-          <span>{row.label}</span>
-          <span>
-            {row.learned.toFixed(row.digits)} <small>{row.unit}</small>
-            <small className="sensitivity-note">±{formatSensitivity(result.sensitivity[row.key])} local</small>
-          </span>
-          <span>
-            {row.trueValue.toFixed(row.digits)} <small>{row.unit}</small>
-          </span>
-          <strong>{formatError(row.learned, row.trueValue)}</strong>
-        </div>
-      ))}
+      {rows.map((row) => {
+        const settled = revealProgress >= 1;
+        const shownLearned = row.learned;
+        return (
+          <div className="result-row" key={row.label} data-parameter={row.label}>
+            <span>{row.label}</span>
+            <span>
+              {shownLearned.toFixed(row.digits)} <small>{row.unit}</small>
+              {settled && <small className="sensitivity-note">±{formatSensitivity(result.sensitivity[row.key])} local</small>}
+            </span>
+            <span>
+              {row.trueValue.toFixed(row.digits)} <small>{row.unit}</small>
+            </span>
+            <strong>{formatError(shownLearned, row.trueValue)}</strong>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -646,6 +659,7 @@ function DerivedMetrics({ result }: { result: InverseResult }) {
 
 export function ExtractionAct() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const analysisRef = useRef<HTMLDivElement | null>(null);
   const [truth, setTruth] = useState<PhysicsParams>(() => randomHiddenParams());
   const [phase, setPhase] = useState<ExtractionPhase>('idle');
   const [capture, setCapture] = useState<Capture | null>(null);
@@ -655,6 +669,7 @@ export function ExtractionAct() {
   const [convergence, setConvergence] = useState<ConvergenceEntry[]>([]);
   const [liveFrequency, setLiveFrequency] = useState<number | null>(null);
   const [liveSpectrum, setLiveSpectrum] = useState<SpectrumBin[]>([]);
+  const [revealProgress, setRevealProgress] = useState(0);
   const reducedMotion = usePrefersReducedMotion();
 
   const startObservation = useCallback(() => {
@@ -664,6 +679,7 @@ export function ExtractionAct() {
     setConvergence([]);
     setLiveFrequency(null);
     setLiveSpectrum([]);
+    setRevealProgress(0);
     setRunId((value) => value + 1);
     setPhase('observing');
     window.setTimeout(() => {
@@ -688,8 +704,46 @@ export function ExtractionAct() {
     setConvergence([]);
     setLiveFrequency(null);
     setLiveSpectrum([]);
+    setRevealProgress(0);
     setPhase('idle');
   }, []);
+
+  useEffect(() => {
+    if (!result) {
+      setRevealProgress(0);
+      return undefined;
+    }
+    const scrollTimeout = window.setTimeout(() => {
+      const element = analysisRef.current;
+      if (!element) {
+        return;
+      }
+      const rect = element.getBoundingClientRect();
+      if (rect.top > window.innerHeight * 0.32 || rect.bottom < 0) {
+        element.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+    }, 80);
+    if (reducedMotion) {
+      setRevealProgress(1);
+      return () => window.clearTimeout(scrollTimeout);
+    }
+    setRevealProgress(0);
+    let animationFrame = 0;
+    const started = performance.now();
+    const durationMs = 1450;
+    const frame = (now: number) => {
+      const linear = Math.min(1, (now - started) / durationMs);
+      setRevealProgress(linear);
+      if (linear < 1) {
+        animationFrame = window.requestAnimationFrame(frame);
+      }
+    };
+    animationFrame = window.requestAnimationFrame(frame);
+    return () => {
+      window.clearTimeout(scrollTimeout);
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, [result, reducedMotion]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -879,11 +933,18 @@ export function ExtractionAct() {
       return `sampling rendered positions · ${Math.round(progress * EXTRACTION_DURATION_S * 10) / 10}s of ${EXTRACTION_DURATION_S}s`;
     }
     if (phase === 'revealed' && result) {
+      if (revealProgress < 1) {
+        return 'settling final fit · replaying measured convergence';
+      }
       return `fit rmse ${(result.rmse * 1000).toFixed(2)} mm · computed in ${result.computationMs.toFixed(1)} ms`;
     }
     return 'the cart is at rest; the first impulse is part of the measurement';
-  }, [phase, progress, result]);
+  }, [phase, progress, result, revealProgress]);
   const latestEstimate = convergence[convergence.length - 1];
+  const playbackResults = convergence.slice(0, -1).map((entry) => entry.result);
+  const playbackIndex = Math.min(Math.max(playbackResults.length - 1, 0), Math.floor(revealProgress * playbackResults.length));
+  const tableResult = revealProgress < 1 && playbackResults.length > 0 ? playbackResults[playbackIndex] : result;
+  const revealSettled = revealProgress >= 1;
 
   return (
     <section className="act extraction-act" aria-labelledby="extraction-title">
@@ -966,7 +1027,12 @@ export function ExtractionAct() {
       </div>
 
       {result && (
-        <div className="analysis-reveal" data-testid="analysis-reveal">
+        <div
+          className={`analysis-reveal ${revealSettled ? 'is-settled' : 'is-settling'}`}
+          ref={analysisRef}
+          data-testid="analysis-reveal"
+          data-settled={revealSettled ? 'true' : 'false'}
+        >
           <div className="analysis-intro">
             <p className="eyebrow">inverse dynamics</p>
             <h3>What the four seconds contained.</h3>
@@ -984,7 +1050,7 @@ export function ExtractionAct() {
               <ConvergencePlot entries={convergence} truth={truth} />
             </div>
             <div className="result-side">
-              <ResultTable result={result} truth={truth} />
+              <ResultTable result={tableResult ?? result} truth={truth} revealProgress={revealProgress} />
               <DerivedMetrics result={result} />
               <ResidualPlot result={result} />
             </div>
