@@ -91,7 +91,7 @@ describe('double pendulum equations', () => {
 });
 
 describe('added mechanism dynamics', () => {
-  it('keeps a lightly displaced cart-pole oscillating near the stable vertical', () => {
+  it('lets a lightly displaced uncontrolled inverted pole fall without numerical blow-up', () => {
     const params: PhysicsParams = {
       mass: 1.55,
       secondaryMass: 0.42,
@@ -101,6 +101,9 @@ describe('added mechanism dynamics', () => {
       gravity: 9.81,
       length: 0.72,
     };
+    const initialAcceleration = cartPoleDerivative([0, 0, 0.18, 0], 0, params);
+    expect(initialAcceleration[3]).toBeGreaterThan(0);
+
     let state = [0, 0, 0.22, 0];
     let maxAbsTheta = 0;
     const dt = 1 / 480;
@@ -108,8 +111,7 @@ describe('added mechanism dynamics', () => {
       state = rk4Step(state, step * dt, dt, (s, time) => cartPoleDerivative(s, time, params));
       maxAbsTheta = Math.max(maxAbsTheta, Math.abs(state[2]));
     }
-    expect(maxAbsTheta).toBeLessThan(0.45);
-    expect(Math.abs(state[2])).toBeLessThan(0.32);
+    expect(maxAbsTheta).toBeGreaterThan(1.2);
     expect(state.every(Number.isFinite)).toBe(true);
   });
 

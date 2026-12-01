@@ -228,7 +228,7 @@ export function cartPoleDerivative(
   const a22 = inertia;
   const b1 = poleMass * centerLength * sin * omega * omega - params.stiffness * x - params.damping * v + drive;
   const rotationalDamping = (params.coupling ?? 0) * omega;
-  const b2 = -poleMass * params.gravity * centerLength * sin - rotationalDamping;
+  const b2 = poleMass * params.gravity * centerLength * sin - rotationalDamping;
   const determinant = Math.max(1e-9, a11 * a22 - a12 * a21);
   const cartAcceleration = (b1 * a22 - b2 * a12) / determinant;
   const poleAcceleration = (a11 * b2 - a21 * b1) / determinant;
@@ -318,7 +318,7 @@ export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {
     name: 'cart-pole',
     shortName: 'balance',
     initialState: [0, 0, 0.28, 0],
-    description: 'A moving cart carrying an uncontrolled inverted pole.',
+    description: 'An uncontrolled inverted pole on a moving cart; it falls, then swings about the lower equilibrium.',
     derivatives: cartPoleDerivative,
   },
   'coupled-oscillators': {
