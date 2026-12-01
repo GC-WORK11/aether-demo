@@ -5,6 +5,7 @@ import {
   doublePendulumDerivative,
   DOUBLE_PENDULUM_LENGTHS_M,
   mechanicalEnergy,
+  mechanicalEnergyParts,
   projectileDragDerivative,
   DOUBLE_PENDULUM_SECOND_MASS_RATIO,
   rk4Step,
@@ -192,6 +193,14 @@ describe('added mechanism dynamics', () => {
       ]);
     }
     expect(mechanicalEnergy('spring-cart', dampedState, damped)).toBeLessThan(dampedInitial * 0.2);
+  });
+
+  it('decomposes spring-cart energy into exact kinetic and potential terms', () => {
+    const params: PhysicsParams = { mass: 1.4, stiffness: 28, damping: 0, gravity: 9.81 };
+    const parts = mechanicalEnergyParts('spring-cart', [0.24, 0.8], params);
+    expect(parts.kinetic).toBeCloseTo(0.5 * 1.4 * 0.8 * 0.8, 12);
+    expect(parts.potential).toBeCloseTo(0.5 * 28 * 0.24 * 0.24, 12);
+    expect(parts.total).toBeCloseTo(parts.kinetic + parts.potential, 12);
   });
 
   it('conserves projectile mechanical energy when drag is absent', () => {

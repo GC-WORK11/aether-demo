@@ -75,6 +75,8 @@ async function readCanvasState(page, testId) {
     sampleCount: Number(element.dataset.sampleCount ?? '0'),
     phaseSamples: Number(element.dataset.phaseSamples ?? '0'),
     energy: Number(element.dataset.energy ?? '0'),
+    energyKinetic: Number(element.dataset.energyKinetic ?? '0'),
+    energyPotential: Number(element.dataset.energyPotential ?? '0'),
     energySamples: Number(element.dataset.energySamples ?? '0'),
   }));
 }
@@ -390,6 +392,8 @@ for (const mechanism of ['spring-cart', 'pendulum', 'double-pendulum', 'cart-pol
   assert(state.time > 0.2, `${mechanism} playground did not advance within a fraction of a second`);
   assert(state.phaseSamples > 4, `${mechanism} phase portrait did not accumulate integrated samples: ${state.phaseSamples}`);
   assert(Number.isFinite(state.energy) && state.energy >= 0, `${mechanism} mechanical energy became invalid: ${state.energy}`);
+  assert(Math.abs(state.energy - state.energyKinetic - state.energyPotential) < 2e-6, `${mechanism} energy decomposition does not sum to the total`);
+  assert(state.energyKinetic >= -1e-6 && state.energyPotential >= -1e-6, `${mechanism} energy decomposition became negative`);
   assert(state.energySamples > 4, `${mechanism} energy trace did not accumulate integrated samples: ${state.energySamples}`);
   mechanismReports[mechanism] = {
     state,
@@ -457,6 +461,10 @@ summary.playground.energyDecay = {
   initial: springEnergyInitial.energy,
   later: springEnergyLater.energy,
   ratio: springEnergyLater.energy / springEnergyInitial.energy,
+  initialKinetic: springEnergyInitial.energyKinetic,
+  initialPotential: springEnergyInitial.energyPotential,
+  laterKinetic: springEnergyLater.energyKinetic,
+  laterPotential: springEnergyLater.energyPotential,
 };
 
 const pauseToggle = desktop.getByRole('button', { name: 'pause motion' });

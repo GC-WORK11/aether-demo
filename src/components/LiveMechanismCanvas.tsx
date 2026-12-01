@@ -18,7 +18,7 @@ import {
 import {
   DOUBLE_PENDULUM_LENGTHS_M,
   MECHANISMS,
-  mechanicalEnergy,
+  mechanicalEnergyParts,
   rk4Step,
   type MechanismId,
   type PhysicsParams,
@@ -351,14 +351,16 @@ function equilibriumSignal(mechanism: MechanismId, state: readonly number[]): Ph
 }
 
 function recordEnergySample(simulation: SimulationMemory, params: PhysicsParams): void {
-  const value = mechanicalEnergy(simulation.mechanism, simulation.state, params);
+  const parts = mechanicalEnergyParts(simulation.mechanism, simulation.state, params);
   const last = simulation.energyTrail[simulation.energyTrail.length - 1];
   if (last && simulation.t === last.t) {
-    last.value = value;
+    last.value = parts.total;
+    last.kinetic = parts.kinetic;
+    last.potential = parts.potential;
     return;
   }
   if (!last || simulation.t - last.t >= 1 / 60) {
-    simulation.energyTrail.push({ t: simulation.t, value });
+    simulation.energyTrail.push({ t: simulation.t, value: parts.total, kinetic: parts.kinetic, potential: parts.potential });
     if (simulation.energyTrail.length > 180) {
       simulation.energyTrail.shift();
     }
@@ -425,13 +427,14 @@ export function LiveMechanismCanvas({
     const definition = MECHANISMS[mechanism];
     const startingState = Array.from(initialState ?? definition.initialStateForParams?.(paramsRef.current) ?? definition.initialState);
     const startingPhase = phaseCoordinate(mechanism, startingState);
+    const startingEnergy = mechanicalEnergyParts(mechanism, startingState, paramsRef.current);
     const simulation: SimulationMemory = {
       mechanism,
       state: startingState,
       t: 0,
       trail: [],
       phaseTrail: [{ position: startingPhase.position, velocity: startingPhase.velocity }],
-      energyTrail: [{ t: 0, value: mechanicalEnergy(mechanism, startingState, paramsRef.current) }],
+      energyTrail: [{ t: 0, value: startingEnergy.total, kinetic: startingEnergy.kinetic, potential: startingEnergy.potential }],
     };
 
     const canvas = canvasRef.current;
@@ -486,7 +489,10 @@ export function LiveMechanismCanvas({
     }
     canvas.dataset.state = simulation.state.map((value) => value.toFixed(6)).join(',');
     canvas.dataset.time = simulation.t.toFixed(4);
-    canvas.dataset.energy = mechanicalEnergy(mechanism, simulation.state, paramsRef.current).toFixed(6);
+    const energyParts = mechanicalEnergyParts(mechanism, simulation.state, paramsRef.current);
+    canvas.dataset.energy = energyParts.total.toFixed(6);
+    canvas.dataset.energyKinetic = energyParts.kinetic.toFixed(6);
+    canvas.dataset.energyPotential = energyParts.potential.toFixed(6);
   }, [mechanism, showPhase]);
 
   useEffect(() => {

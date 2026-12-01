@@ -289,22 +289,33 @@ export function projectileInitialState(params: PhysicsParams): number[] {
 }
 
 
-export function mechanicalEnergy(
+export interface MechanicalEnergyParts {
+  kinetic: number;
+  potential: number;
+  total: number;
+}
+
+function energyParts(kinetic: number, potential: number): MechanicalEnergyParts {
+  return { kinetic, potential, total: kinetic + potential };
+}
+
+export function mechanicalEnergyParts(
   mechanism: MechanismId,
   state: readonly number[],
   params: PhysicsParams,
-): number {
+): MechanicalEnergyParts {
   if (mechanism === 'spring-cart') {
     const [x, v] = state;
-    return 0.5 * params.mass * v * v + 0.5 * params.stiffness * x * x;
+    return energyParts(0.5 * params.mass * v * v, 0.5 * params.stiffness * x * x);
   }
   if (mechanism === 'pendulum') {
     const [theta, omega] = state;
     const length = params.length ?? PENDULUM_LENGTH_M;
     const kinetic = 0.5 * params.mass * length * length * omega * omega;
-    const gravityPotential = params.mass * params.gravity * length * (1 - Math.cos(theta));
-    const springPotential = 0.5 * params.stiffness * theta * theta;
-    return kinetic + gravityPotential + springPotential;
+    const potential =
+      params.mass * params.gravity * length * (1 - Math.cos(theta)) +
+      0.5 * params.stiffness * theta * theta;
+    return energyParts(kinetic, potential);
   }
   if (mechanism === 'double-pendulum') {
     const [theta1, omega1, theta2, omega2] = state;
@@ -315,13 +326,12 @@ export function mechanicalEnergy(
       0.5 * (m1 + m2) * l1 * l1 * omega1 * omega1 +
       0.5 * m2 * l2 * l2 * omega2 * omega2 +
       m2 * l1 * l2 * Math.cos(theta1 - theta2) * omega1 * omega2;
-    const gravityPotential =
+    const potential =
       (m1 + m2) * params.gravity * l1 * (1 - Math.cos(theta1)) +
-      m2 * params.gravity * l2 * (1 - Math.cos(theta2));
-    const springPotential =
+      m2 * params.gravity * l2 * (1 - Math.cos(theta2)) +
       0.5 * params.stiffness * theta1 * theta1 +
       0.5 * params.stiffness * (theta1 - theta2) * (theta1 - theta2);
-    return kinetic + gravityPotential + springPotential;
+    return energyParts(kinetic, potential);
   }
   if (mechanism === 'cart-pole') {
     const [x, v, theta, omega] = state;
@@ -333,21 +343,21 @@ export function mechanicalEnergy(
       0.5 * (params.mass + poleMass) * v * v +
       poleMass * centerLength * Math.cos(theta) * v * omega +
       0.5 * inertia * omega * omega;
-    const gravityPotential = poleMass * params.gravity * centerLength * (1 + Math.cos(theta));
-    const springPotential = 0.5 * params.stiffness * x * x;
-    return kinetic + gravityPotential + springPotential;
+    const potential =
+      poleMass * params.gravity * centerLength * (1 + Math.cos(theta)) +
+      0.5 * params.stiffness * x * x;
+    return energyParts(kinetic, potential);
   }
   if (mechanism === 'coupled-oscillators') {
     const [x1, v1, x2, v2] = state;
     const mass2 = params.secondaryMass ?? params.mass;
     const coupling = params.coupling ?? 0;
-    return (
-      0.5 * params.mass * v1 * v1 +
-      0.5 * mass2 * v2 * v2 +
+    const kinetic = 0.5 * params.mass * v1 * v1 + 0.5 * mass2 * v2 * v2;
+    const potential =
       0.5 * params.stiffness * x1 * x1 +
       0.5 * params.stiffness * x2 * x2 +
-      0.5 * coupling * (x2 - x1) * (x2 - x1)
-    );
+      0.5 * coupling * (x2 - x1) * (x2 - x1);
+    return energyParts(kinetic, potential);
   }
   if (mechanism === 'suspension') {
     const [x, v, phase] = state;
@@ -355,10 +365,18 @@ export function mechanicalEnergy(
     const frequency = params.driveFrequency ?? 0;
     const base = amplitude * Math.sin(2 * Math.PI * frequency * phase);
     const extension = x - base;
-    return 0.5 * params.mass * v * v + 0.5 * params.stiffness * extension * extension;
+    return energyParts(0.5 * params.mass * v * v, 0.5 * params.stiffness * extension * extension);
   }
   const [, y, vx, vy] = state;
-  return 0.5 * params.mass * (vx * vx + vy * vy) + params.mass * params.gravity * y;
+  return energyParts(0.5 * params.mass * (vx * vx + vy * vy), params.mass * params.gravity * y);
+}
+
+export function mechanicalEnergy(
+  mechanism: MechanismId,
+  state: readonly number[],
+  params: PhysicsParams,
+): number {
+  return mechanicalEnergyParts(mechanism, state, params).total;
 }
 
 export const MECHANISMS: Record<MechanismId, MechanismDefinition> = {

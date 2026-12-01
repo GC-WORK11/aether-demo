@@ -838,6 +838,8 @@ export interface PhaseSample {
 export interface EnergySample {
   t: number;
   value: number;
+  kinetic: number;
+  potential: number;
 }
 
 export function phaseCoordinate(
@@ -949,17 +951,22 @@ export function drawPhasePortrait(
       ctx.lineTo(right, energyBottom);
     });
     if (energyTrace.length > 1) {
-      strokePath(ctx, 'rgba(217, 130, 91, 0.74)', 1.25, () => {
-        energyTrace.forEach((sample, index) => {
-          const x = left + (index / (energyTrace.length - 1)) * (right - left);
-          const y = energyY(sample.value);
-          if (index === 0) {
-            ctx.moveTo(x, y);
-          } else {
-            ctx.lineTo(x, y);
-          }
+      const drawEnergyLine = (valueFor: (sample: EnergySample) => number, color: string, lineWidth: number) => {
+        strokePath(ctx, color, lineWidth, () => {
+          energyTrace.forEach((sample, index) => {
+            const x = left + (index / (energyTrace.length - 1)) * (right - left);
+            const y = energyY(valueFor(sample));
+            if (index === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              ctx.lineTo(x, y);
+            }
+          });
         });
-      });
+      };
+      drawEnergyLine((sample) => sample.potential, 'rgba(196, 154, 81, 0.66)', 0.95);
+      drawEnergyLine((sample) => sample.kinetic, 'rgba(112, 139, 95, 0.68)', 0.95);
+      drawEnergyLine((sample) => sample.value, 'rgba(217, 130, 91, 0.78)', 1.25);
     }
   }
 
@@ -981,6 +988,11 @@ export function drawPhasePortrait(
   ctx.fillText(`t ${timeSeconds.toFixed(1)}s`, right, outerY + 11);
   ctx.textAlign = 'left';
   ctx.fillText('energy', left, energyLabelY);
+  ctx.fillStyle = 'rgba(112, 139, 95, 0.72)';
+  ctx.fillText('T', left + (compact ? 31 : 36), energyLabelY);
+  ctx.fillStyle = 'rgba(196, 154, 81, 0.78)';
+  ctx.fillText('U', left + (compact ? 41 : 48), energyLabelY);
+  ctx.fillStyle = 'rgba(45, 41, 36, 0.46)';
   if (currentEnergy !== undefined && Number.isFinite(currentEnergy)) {
     ctx.textAlign = 'right';
     ctx.fillText(formatEnergy(currentEnergy), right, energyLabelY);
