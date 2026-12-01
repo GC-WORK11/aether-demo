@@ -233,9 +233,11 @@ export function PlaygroundAct() {
   };
 
   const resetMechanism = () => {
+    const definition = MECHANISMS[mechanism];
+    const resetState = definition.initialStateForParams?.(paramsByMechanism[mechanism]) ?? definition.initialState;
     setInitialStates((current) => ({
       ...current,
-      [mechanism]: [...MECHANISMS[mechanism].initialState],
+      [mechanism]: [...resetState],
     }));
     setResetIndex((value) => value + 1);
   };
