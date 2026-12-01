@@ -6,6 +6,7 @@ import {
   type PhysicsParams,
 } from '../physics/mechanisms';
 import { LiveMechanismCanvas, supportsDirectManipulation } from './LiveMechanismCanvas';
+import { ensureClayAudioContext } from '../audio/clayTick';
 
 type ParamKey = keyof PhysicsParams;
 
@@ -232,10 +233,12 @@ export function PlaygroundAct() {
   const [initialStates, setInitialStates] = useState<Record<MechanismId, number[]>>(initialStateMap);
   const [resetIndex, setResetIndex] = useState(0);
   const [activeScenario, setActiveScenario] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [motionRunning, setMotionRunning] = useState(
     () => typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const params = paramsByMechanism[mechanism];
+  const soundSupported = mechanism !== 'projectile-drag';
   const specs = sliderSpecs(mechanism);
   const initialState = useMemo(
     () => [...initialStates[mechanism]],
@@ -279,6 +282,15 @@ export function PlaygroundAct() {
     setActiveScenario(null);
   };
 
+  const toggleSound = async () => {
+    if (soundEnabled) {
+      setSoundEnabled(false);
+      return;
+    }
+    const context = await ensureClayAudioContext();
+    setSoundEnabled(Boolean(context));
+  };
+
   return (
     <section className="act playground-act" aria-labelledby="playground-title">
       <div className="act-heading">
@@ -301,6 +313,7 @@ export function PlaygroundAct() {
             testId="playground-canvas"
             interactive={supportsDirectManipulation(mechanism)}
             showPhase
+            soundEnabled={soundEnabled}
           />
           <div className="canvas-caption">
             <span>{MECHANISMS[mechanism].description}</span>
@@ -371,6 +384,16 @@ export function PlaygroundAct() {
           <div className="playground-actions">
             <button type="button" className="text-action" onClick={() => setMotionRunning((running) => !running)}>
               {motionRunning ? 'pause motion' : 'run motion'}
+            </button>
+            <button
+              type="button"
+              className="text-action"
+              aria-pressed={soundEnabled}
+              data-testid="sound-toggle"
+              disabled={!soundSupported}
+              onClick={toggleSound}
+            >
+              {!soundSupported ? 'no equilibrium in flight' : soundEnabled ? 'equilibrium ticks on' : 'equilibrium ticks off'}
             </button>
             <button type="button" className="text-action reset-action" onClick={resetMechanism}>
               return to initial conditions

@@ -390,6 +390,21 @@ assert(mechanismReports['cart-pole'].sliderCount >= 8, `cart-pole playground lac
 assert(mechanismReports['projectile-drag'].sliderCount >= 7, `projectile playground lacks aerodynamic depth: ${mechanismReports['projectile-drag'].sliderCount}`);
 summary.screenshots.push(await screenshot(desktop, 'desktop-playground-projectile.png'));
 
+await desktop.locator('[data-mechanism="pendulum"]').click();
+await desktop.waitForTimeout(180);
+const silentTickCount = Number(await desktop.locator('[data-testid="playground-canvas"]').evaluate((element) => element.dataset.tickCount ?? '0'));
+assert(silentTickCount === 0, `equilibrium ticks fired while sound was off: ${silentTickCount}`);
+await desktop.locator('[data-testid="sound-toggle"]').click();
+assert((await desktop.locator('[data-testid="sound-toggle"]').getAttribute('aria-pressed')) === 'true', 'sound toggle did not switch on');
+await desktop.waitForTimeout(2600);
+const enabledTickCount = Number(await desktop.locator('[data-testid="playground-canvas"]').evaluate((element) => element.dataset.tickCount ?? '0'));
+assert(enabledTickCount > 0, 'no equilibrium tick fired after enabling sound');
+await desktop.locator('[data-testid="sound-toggle"]').click();
+await desktop.waitForTimeout(1500);
+const disabledTickCount = Number(await desktop.locator('[data-testid="playground-canvas"]').evaluate((element) => element.dataset.tickCount ?? '0'));
+assert(disabledTickCount === enabledTickCount, `ticks continued after sound was disabled: ${enabledTickCount} -> ${disabledTickCount}`);
+summary.soundTicks = { silentTickCount, enabledTickCount, disabledTickCount };
+
 const directDragReports = {};
 for (const [mechanism, dx, dy] of [
   ['spring-cart', 100, 0],
@@ -573,6 +588,7 @@ console.log(JSON.stringify({
     sliderCount: value.sliderCount,
   }])),
   scenarios: Object.fromEntries(Object.entries(scenarioReports).map(([key, value]) => [key, value.state])),
+  soundTicks: summary.soundTicks,
   mobileLayout: layout,
   mobileExtractionCanvasPosition: mobileCanvasPosition,
   mobileTouchDrag: summary.mobile.touchDrag,

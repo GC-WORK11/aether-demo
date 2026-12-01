@@ -21,6 +21,7 @@ import {
   type MechanismId,
   type PhysicsParams,
 } from '../physics/mechanisms';
+import { playClayTick } from '../audio/clayTick';
 
 interface LiveMechanismCanvasProps {
   mechanism: MechanismId;
@@ -35,6 +36,7 @@ interface LiveMechanismCanvasProps {
   testId?: string;
   interactive?: boolean;
   showPhase?: boolean;
+  soundEnabled?: boolean;
 }
 
 interface SimulationMemory {
@@ -303,6 +305,14 @@ function applyDragValue(state: number[], target: DragTarget, value: DragValue, v
   }
 }
 
+function equilibriumSignal(mechanism: MechanismId, state: readonly number[]): PhaseSample | null {
+  if (mechanism === 'projectile-drag') {
+    return null;
+  }
+  const coordinate = phaseCoordinate(mechanism, state);
+  return { position: coordinate.position, velocity: coordinate.velocity };
+}
+
 function recordPhaseSample(simulation: SimulationMemory): void {
   const coordinate = phaseCoordinate(simulation.mechanism, simulation.state);
   const sample = { position: coordinate.position, velocity: coordinate.velocity };
@@ -342,15 +352,22 @@ export function LiveMechanismCanvas({
   testId,
   interactive = false,
   showPhase = false,
+  soundEnabled = false,
 }: LiveMechanismCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const paramsRef = useRef(params);
   const simulationRef = useRef<SimulationMemory | null>(null);
   const dragRef = useRef<ActiveDrag | null>(null);
+  const soundEnabledRef = useRef(soundEnabled);
+  const tickCountRef = useRef(0);
 
   useEffect(() => {
     paramsRef.current = params;
   }, [params]);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   const createSimulation = useCallback((): SimulationMemory => {
     const definition = MECHANISMS[mechanism];
@@ -417,6 +434,11 @@ export function LiveMechanismCanvas({
 
   useEffect(() => {
     simulationRef.current = createSimulation();
+    tickCountRef.current = 0;
+    const canvas = canvasRef.current;
+    if (canvas) {
+      canvas.dataset.tickCount = '0';
+    }
     draw();
   }, [createSimulation, draw]);
 
@@ -583,6 +605,9 @@ export function LiveMechanismCanvas({
     let accumulator = 0;
     let lastTime = performance.now();
     const fixedDt = 1 / 240;
+    const initialSignal = simulationRef.current ? equilibriumSignal(mechanism, simulationRef.current.state) : null;
+    let previousEquilibriumSign = initialSignal && initialSignal.position !== 0 ? Math.sign(initialSignal.position) : 0;
+    let lastTickSimulationTime = -Infinity;
 
     const frame = (now: number) => {
       const simulation = simulationRef.current;
@@ -599,6 +624,28 @@ export function LiveMechanismCanvas({
             definition.derivatives(s, time, paramsRef.current),
           );
           simulation.t += fixedDt;
+          const signal = equilibriumSignal(mechanism, simulation.state);
+          if (signal) {
+            const sign = signal.position === 0 ? 0 : Math.sign(signal.position);
+            if (
+              sign !== 0 &&
+              previousEquilibriumSign !== 0 &&
+              sign !== previousEquilibriumSign &&
+              Math.abs(signal.velocity) > 0.12
+            ) {
+              if (soundEnabledRef.current && simulation.t - lastTickSimulationTime > 0.12) {
+                const intensity = clamp(Math.abs(signal.velocity) / 2.8, 0.35, 1);
+                if (playClayTick(intensity)) {
+                  tickCountRef.current += 1;
+                  canvas.dataset.tickCount = String(tickCountRef.current);
+                }
+                lastTickSimulationTime = simulation.t;
+              }
+            }
+            if (sign !== 0) {
+              previousEquilibriumSign = sign;
+            }
+          }
           accumulator -= fixedDt;
           iterations += 1;
         }
