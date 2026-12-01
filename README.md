@@ -6,9 +6,9 @@ No server, video upload, backend model, or hidden oracle is involved. Every mech
 
 ## What is in the page
 
-1. **The drop** — a chaotic double pendulum starts moving on page load.
-2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser then estimates stiffness, damping, and mass, compares them with the hidden truth, and replays observed and reconstructed motion together.
-3. **The playground** — stiffness, damping, mass, and gravity controls act on a spring-cart, pendulum, and double pendulum while integration continues.
+1. **The drop** — a small choir of mechanisms starts moving on page load: chaotic double pendulum, cart-pole, coupled oscillators, and a driven suspension.
+2. **The extraction** — a hidden spring-cart receives a calibrated impulse. Only pixel-quantized rendered positions are sampled for four seconds. The browser shows the dominant frequency emerging, updates provisional parameter errors while observing, then estimates stiffness, damping, and mass and replays observed and reconstructed motion together.
+3. **The playground** — six mechanisms (spring-cart, pendulum, double pendulum, cart-pole, coupled oscillators, and suspension) expose their physical constants while integration continues. Preset scenarios include *the swing*, *the bridge*, and *the clock*.
 
 The impulse in the extraction experiment is not decorative. Passive unforced oscillation of a linear mass-spring-damper determines ratios such as `k/m` and `c/m`; absolute mass is not observable without a known force or an equivalent scale. The small calibrated force pulse makes the mass identification physically meaningful.
 
@@ -20,7 +20,8 @@ The browser implementation follows the spirit of AETHER's inverse-dynamics stage
 - FFT and autocorrelation estimate the oscillation frequency;
 - peak amplitudes estimate the decay rate and seed the damping ratio;
 - a nonlinear least-squares trajectory fit refines `m`, `k`, and `c` in log-parameter space using the known force pulse and RK4 simulation;
-- the displayed errors are computed against the randomly selected hidden parameters for that run.
+- the displayed errors are computed against the randomly selected hidden parameters for that run;
+- intermediate fits during the four-second observation are retained and drawn as a convergence plot.
 
 This idealized browser experiment is much cleaner than camera video, so its errors are normally small. For the full video pipeline, the source repository currently reports honest errors of **1.4% to 11.1%** on four ground-truth motions.
 
