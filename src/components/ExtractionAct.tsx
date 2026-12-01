@@ -17,6 +17,7 @@ import {
   percentError,
   pulseForce,
   type InverseResult,
+  type ParameterEstimate,
   type SpectrumBin,
   type TimedSample,
 } from '../physics/inverse';
@@ -537,20 +538,26 @@ function formatSensitivity(value: number): string {
 }
 
 function ResultTable({
-  result,
+  estimates,
+  sensitivity,
   truth,
   revealProgress,
+  replayStep,
+  replaySteps,
 }: {
-  result: InverseResult;
+  estimates: ParameterEstimate;
+  sensitivity: ParameterEstimate;
   truth: PhysicsParams;
   revealProgress: number;
+  replayStep: number;
+  replaySteps: number;
 }) {
   const rows = [
     {
       key: 'stiffness' as const,
       label: 'stiffness k',
       unit: 'N/m',
-      learned: result.learned.stiffness,
+      learned: estimates.stiffness,
       trueValue: truth.stiffness,
       digits: 2,
     },
@@ -558,7 +565,7 @@ function ResultTable({
       key: 'damping' as const,
       label: 'damping c',
       unit: 'N·s/m',
-      learned: result.learned.damping,
+      learned: estimates.damping,
       trueValue: truth.damping,
       digits: 3,
     },
@@ -566,7 +573,7 @@ function ResultTable({
       key: 'mass' as const,
       label: 'mass m',
       unit: 'kg',
-      learned: result.learned.mass,
+      learned: estimates.mass,
       trueValue: truth.mass,
       digits: 3,
     },
@@ -574,7 +581,9 @@ function ResultTable({
 
   return (
     <div className="result-table" data-testid="extraction-results">
-      <small className="settle-note">{revealProgress >= 1 ? 'final fit' : 'replaying measured convergence'}</small>
+      <small className="settle-note">
+        {revealProgress >= 1 ? 'final fit' : `replaying optimizer path · ${replayStep}/${replaySteps}`}
+      </small>
       <div className="result-row result-head">
         <span>parameter</span>
         <span>learned</span>
@@ -589,7 +598,7 @@ function ResultTable({
             <span>{row.label}</span>
             <span>
               {shownLearned.toFixed(row.digits)} <small>{row.unit}</small>
-              {settled && <small className="sensitivity-note">±{formatSensitivity(result.sensitivity[row.key])} local</small>}
+              {settled && <small className="sensitivity-note">±{formatSensitivity(sensitivity[row.key])} local</small>}
             </span>
             <span>
               {row.trueValue.toFixed(row.digits)} <small>{row.unit}</small>
@@ -730,7 +739,7 @@ export function ExtractionAct() {
     setRevealProgress(0);
     let animationFrame = 0;
     const started = performance.now();
-    const durationMs = 1450;
+    const durationMs = Math.min(2200, 620 + result.optimizerPath.length * 180);
     const frame = (now: number) => {
       const linear = Math.min(1, (now - started) / durationMs);
       setRevealProgress(linear);
@@ -934,16 +943,16 @@ export function ExtractionAct() {
     }
     if (phase === 'revealed' && result) {
       if (revealProgress < 1) {
-        return 'settling final fit · replaying measured convergence';
+        return 'settling final fit · replaying optimizer path';
       }
       return `fit rmse ${(result.rmse * 1000).toFixed(2)} mm · computed in ${result.computationMs.toFixed(1)} ms`;
     }
     return 'the cart is at rest; the first impulse is part of the measurement';
   }, [phase, progress, result, revealProgress]);
   const latestEstimate = convergence[convergence.length - 1];
-  const playbackResults = convergence.slice(0, -1).map((entry) => entry.result);
-  const playbackIndex = Math.min(Math.max(playbackResults.length - 1, 0), Math.floor(revealProgress * playbackResults.length));
-  const tableResult = revealProgress < 1 && playbackResults.length > 0 ? playbackResults[playbackIndex] : result;
+  const optimizerPlayback = result?.optimizerPath.slice(0, -1) ?? [];
+  const playbackIndex = Math.min(Math.max(optimizerPlayback.length - 1, 0), Math.floor(revealProgress * optimizerPlayback.length));
+  const tableEstimates = revealProgress < 1 && optimizerPlayback.length > 0 ? optimizerPlayback[playbackIndex] : result?.learned;
   const revealSettled = revealProgress >= 1;
 
   return (
@@ -1050,7 +1059,14 @@ export function ExtractionAct() {
               <ConvergencePlot entries={convergence} truth={truth} />
             </div>
             <div className="result-side">
-              <ResultTable result={tableResult ?? result} truth={truth} revealProgress={revealProgress} />
+              <ResultTable
+                estimates={tableEstimates ?? result.learned}
+                sensitivity={result.sensitivity}
+                truth={truth}
+                revealProgress={revealProgress}
+                replayStep={revealProgress < 1 ? playbackIndex + 1 : result.optimizerPath.length}
+                replaySteps={result.optimizerPath.length}
+              />
               <DerivedMetrics result={result} />
               <ResidualPlot result={result} />
             </div>

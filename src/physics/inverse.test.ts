@@ -228,6 +228,14 @@ describe('inverse dynamics', () => {
       expect(percentError(result.learned.stiffness, truth.stiffness)).toBeLessThan(1.5);
       expect(percentError(result.learned.damping, truth.damping)).toBeLessThan(2.5);
       expect(result.relativeRmse).toBeLessThan(0.02);
+      expect(result.optimizerPath.length).toBeGreaterThan(1);
+      const finalPathEntry = result.optimizerPath[result.optimizerPath.length - 1];
+      expect(finalPathEntry.mass).toBeCloseTo(result.learned.mass, 10);
+      expect(finalPathEntry.stiffness).toBeCloseTo(result.learned.stiffness, 10);
+      expect(finalPathEntry.damping).toBeCloseTo(result.learned.damping, 10);
+      for (let index = 1; index < result.optimizerPath.length; index += 1) {
+        expect(result.optimizerPath[index].cost).toBeLessThanOrEqual(result.optimizerPath[index - 1].cost);
+      }
       for (const sensitivity of Object.values(result.sensitivity)) {
         expect(Number.isFinite(sensitivity)).toBe(true);
         expect(sensitivity).toBeGreaterThan(0);

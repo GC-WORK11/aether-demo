@@ -27,6 +27,11 @@ export interface ParameterEstimate {
   damping: number;
 }
 
+export interface OptimizerPathEntry extends ParameterEstimate {
+  cost: number;
+  iteration: number;
+}
+
 export interface InverseResult {
   seed: ParameterEstimate;
   learned: ParameterEstimate;
@@ -46,6 +51,7 @@ export interface InverseResult {
   relativeRmse: number;
   fitConfidence: number;
   sensitivity: ParameterEstimate;
+  optimizerPath: OptimizerPathEntry[];
   cost: number;
   iterations: number;
   converged: boolean;
@@ -613,6 +619,7 @@ function refineWithLevenberg(
   relativeRmse: number;
   residualSamples: Array<{ t: number; observed: number; reconstructed: number }>;
   sensitivity: ParameterEstimate;
+  optimizerPath: OptimizerPathEntry[];
   iterations: number;
   converged: boolean;
 } {
@@ -621,6 +628,13 @@ function refineWithLevenberg(
   const scale = Math.max(1e-6, ...observed.map((value) => Math.abs(value)));
   let theta = clampTheta([Math.log(seed.mass), Math.log(seed.stiffness), Math.log(seed.damping)]);
   let evaluation = evaluateCost(times, observed, theta, pulse, scale);
+  const optimizerPath: OptimizerPathEntry[] = [{
+    mass: Math.exp(theta[0]),
+    stiffness: Math.exp(theta[1]),
+    damping: Math.exp(theta[2]),
+    cost: evaluation.cost,
+    iteration: 0,
+  }];
   let lambda = 1e-3;
   let iterations = 0;
   let converged = false;
@@ -680,6 +694,13 @@ function refineWithLevenberg(
         const improvement = evaluation.cost - candidateEvaluation.cost;
         theta = candidateTheta;
         evaluation = candidateEvaluation;
+        optimizerPath.push({
+          mass: Math.exp(theta[0]),
+          stiffness: Math.exp(theta[1]),
+          damping: Math.exp(theta[2]),
+          cost: evaluation.cost,
+          iteration: iteration + 1,
+        });
         bestCandidateCost = candidateEvaluation.cost;
         lambda = Math.max(1e-10, lambda / 5);
         accepted = true;
@@ -716,6 +737,7 @@ function refineWithLevenberg(
     relativeRmse: rmse / scale,
     residualSamples,
     sensitivity: estimateLogParameterSensitivity(times, observed, theta, pulse, scale, evaluation.cost),
+    optimizerPath,
     iterations,
     converged,
   };
@@ -781,6 +803,7 @@ export function learnSpringDamper(
     relativeRmse: refinement.relativeRmse,
     fitConfidence: computeFitConfidence(refinement.residualSamples),
     sensitivity: refinement.sensitivity,
+    optimizerPath: refinement.optimizerPath,
     cost: refinement.cost,
     iterations: refinement.iterations,
     converged: refinement.converged,
