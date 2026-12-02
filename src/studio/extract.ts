@@ -13,6 +13,7 @@ import {
   dominantSpectrumFrequency,
   computeAutocorrelation,
   autocorrelationFrequency,
+  findExtrema,
 } from '../physics/inverse';
 import type { TrackedSample } from './tracker';
 
@@ -94,33 +95,29 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   }
   const spectralPurity = totalPower > 0 ? peakPower / totalPower : 0;
 
-  // Decay envelope: collect successive swing extrema by scanning with the measured period.
-  const amplitudes: number[] = [];
-  const halfPeriod = periodSeconds / 2;
-  let windowStart = 0;
-  for (let t = samples[0].timeSeconds; t < samples[samples.length - 1].timeSeconds - halfPeriod; t += halfPeriod) {
-    const window = centered.slice(windowStart).filter((_, i) => {
-      const st = samples[windowStart + i].timeSeconds;
-      return st >= t && st < t + halfPeriod;
-    });
-    if (window.length > 0) {
-      amplitudes.push(Math.max(...window.map(Math.abs)));
-    }
-    windowStart = Math.min(windowStart + 1, centered.length - 1);
-  }
+  // Decay envelope: the true extrema of the centered swing, fitted against
+  // their real timestamps. A swing's peaks are the only honest places to read
+  // its amplitude — sampling fixed windows catches whatever phase the window
+  // happens to land on and quietly corrupts the slope.
+  const t0 = samples[0].timeSeconds;
+  const timed = centered.map((x, i) => ({ t: samples[i].timeSeconds - t0, x }));
+  const extrema = findExtrema(timed, 0, periodSeconds);
+  const amplitudes: number[] = extrema.map((e) => Math.abs(e.amplitude));
+  const extremumTimes: number[] = extrema.map((e) => e.t);
   let decayPerSecond = 0;
   if (amplitudes.length >= 3) {
-    // Log-linear fit of the amplitude envelope.
-    const logs = amplitudes.filter((a) => a > 0).map(Math.log);
-    const n = logs.length;
-    const ts = logs.map((_, i) => i * halfPeriod);
-    const meanT = ts.reduce((a, b) => a + b, 0) / n;
-    const meanL = logs.reduce((a, b) => a + b, 0) / n;
+    // Log-linear fit of the amplitude envelope against true time.
+    const pairs = amplitudes
+      .map((a, i) => ({ a, t: extremumTimes[i] }))
+      .filter((p) => p.a > 0);
+    const n = pairs.length;
+    const meanT = pairs.reduce((acc, p) => acc + p.t, 0) / n;
+    const meanL = pairs.reduce((acc, p) => acc + Math.log(p.a), 0) / n;
     let num = 0;
     let den = 0;
-    for (let i = 0; i < n; i += 1) {
-      num += (ts[i] - meanT) * (logs[i] - meanL);
-      den += (ts[i] - meanT) ** 2;
+    for (const p of pairs) {
+      num += (p.t - meanT) * (Math.log(p.a) - meanL);
+      den += (p.t - meanT) ** 2;
     }
     decayPerSecond = den > 0 ? Math.max(0, -num / den) : 0;
   }
