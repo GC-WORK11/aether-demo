@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { trackFramePair, assessTrackQuality, type TrackedSample } from '../studio/tracker';
 import { extractFromTrack, type StudioExtraction } from '../studio/extract';
 
@@ -14,6 +14,9 @@ export function StudioAct() {
   const [quality, setQuality] = useState<{ quality: number; warnings: string[] } | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const videoNodeRef = useRef<HTMLVideoElement | null>(null);
+  const overlayDataRef = useRef<{ extraction: StudioExtraction; pivotX: number } | null>(null);
   const busyRef = useRef(false);
 
   async function handleFile(file: File) {
@@ -61,6 +64,8 @@ export function StudioAct() {
       setQuality(q);
       const result = extractFromTrack(samples);
       if (result) {
+        const meanX = samples.reduce((acc, sample) => acc + sample.x, 0) / samples.length;
+        overlayDataRef.current = { extraction: result, pivotX: meanX };
         setExtraction(result);
         setPhase('done');
       } else {
@@ -72,6 +77,50 @@ export function StudioAct() {
       busyRef.current = false;
     }
   }
+
+  useEffect(() => {
+    if (phase !== 'done' || !extraction) {
+      return undefined;
+    }
+    let raf = 0;
+    const draw = () => {
+      const canvas = overlayRef.current;
+      const video = videoNodeRef.current;
+      const data = overlayDataRef.current;
+      if (canvas && video && data) {
+        const rect = video.getBoundingClientRect();
+        if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+          canvas.width = Math.round(rect.width);
+          canvas.height = Math.round(rect.height);
+        }
+        const ctx = canvas.getContext('2d');
+        if (ctx && rect.width > 0) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const t = video.currentTime;
+          const { frequencyHz, decayPerSecond, amplitudePixels } = data.extraction;
+          const scale = rect.width / TRACK_WIDTH;
+          const amp = amplitudePixels * Math.exp(-decayPerSecond * t) * scale;
+          const phaseAngle = 2 * Math.PI * frequencyHz * t;
+          const x = data.pivotX * scale + amp * Math.cos(phaseAngle);
+          const restX = data.pivotX * scale;
+          const restY = rect.height * 0.14;
+          ctx.strokeStyle = 'rgba(217, 130, 91, 0.9)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(restX, restY);
+          ctx.lineTo(restX + (x - restX), restY + Math.abs(amp) * 0.9 + rect.height * 0.4);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(217, 130, 91, 0.95)';
+          ctx.beginPath();
+          ctx.arc(x, restY + rect.height * 0.4 + Math.abs(amp) * 0.9, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, extraction]);
 
   return (
     <section className="act studio-act" aria-labelledby="studio-title">
@@ -135,8 +184,19 @@ export function StudioAct() {
         )}
       </div>
       <div className="studio-stage">
-        {videoUrl && phase === 'done' && (
-          <video className="studio-video" src={videoUrl} controls muted loop playsInline />
+        {videoUrl && phase === 'done' && extraction && (
+          <div className="studio-player">
+            <video
+              className="studio-video"
+              src={videoUrl}
+              controls
+              muted
+              loop
+              playsInline
+              ref={(node) => { videoNodeRef.current = node; }}
+            />
+            <canvas className="studio-overlay" ref={overlayRef} aria-hidden="true" />
+          </div>
         )}
         {phase === 'idle' && (
           <div className="studio-stage-empty" aria-hidden="true">

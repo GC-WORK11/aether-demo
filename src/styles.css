@@ -1204,3 +1204,4 @@ input[type='range']::-moz-range-thumb {
 .studio-video { inline-size: 100%; border-radius: 30px 24px 34px 22px; border: 1px solid rgba(91, 59, 35, 0.24); }
 .studio-stage-empty { display: flex; align-items: center; justify-content: center; min-block-size: 280px; border-radius: 30px 24px 34px 22px; background: rgba(255, 248, 237, 0.4); border: 1px solid rgba(91, 59, 35, 0.14); padding: 2rem; text-align: center; color: rgba(45, 41, 36, 0.55); font-style: italic; }
 @media (max-width: 920px) { .studio-act { grid-template-columns: 1fr; } }
+.studio-player { position: relative; } .studio-overlay { position: absolute; inset: 0; pointer-events: none; }
