@@ -1,0 +1,120 @@
+/**
+ * Studio extraction — what plain video can honestly tell you.
+ *
+ * A freely swinging pendulum (or any free-decay oscillator) observed through
+ * a camera yields its oscillation frequency and decay envelope directly.
+ * From frequency, small-angle pendulum length falls out of omega^2 = g/L.
+ * Mass is NOT observable without a known applied force — the result says so
+ * rather than inventing a number. This is the same identifiability honesty
+ * as the extraction act, applied to real camera footage.
+ */
+import {
+  computeSpectrum,
+  dominantSpectrumFrequency,
+  computeAutocorrelation,
+  autocorrelationFrequency,
+} from '../physics/inverse';
+import type { TrackedSample } from './tracker';
+
+export interface StudioExtraction {
+  readonly frequencyHz: number;
+  readonly periodSeconds: number;
+  /** Small-angle pendulum length in meters, if the motion reads as a pendulum swing. */
+  readonly pendulumLengthMeters: number | null;
+  /** Exponential decay rate of the swing amplitude, per second. */
+  readonly decayPerSecond: number;
+  readonly dampingRatio: number;
+  /** Peak-to-mean amplitude in pixels — the size of the swing on screen. */
+  readonly amplitudePixels: number;
+  readonly sampleCount: number;
+  readonly durationSeconds: number;
+  readonly honestNotes: string[];
+}
+
+const GRAVITY = 9.81;
+
+export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtraction | null {
+  const notes: string[] = [];
+  if (samples.length < 40) {
+    return null;
+  }
+  const duration = samples[samples.length - 1].timeSeconds - samples[0].timeSeconds;
+  if (duration < 2) {
+    return null;
+  }
+  const fps = (samples.length - 1) / duration;
+
+  // Center the horizontal positions — the swing is the deviation from rest.
+  const xs = samples.map((s) => s.x);
+  const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+  const centered = xs.map((x) => x - meanX);
+
+  const spectrum = computeSpectrum(centered, fps);
+  const fftHz = dominantSpectrumFrequency(spectrum);
+  const autocorr = computeAutocorrelation(centered, fps);
+  const acHz = autocorrelationFrequency(autocorr, fps);
+  const frequencyHz = acHz ? acHz * 0.65 + fftHz * 0.35 : fftHz;
+  if (!(frequencyHz > 0.05 && frequencyHz < 15)) {
+    return null;
+  }
+  const periodSeconds = 1 / frequencyHz;
+
+  // Decay envelope: collect successive swing extrema by scanning with the measured period.
+  const amplitudes: number[] = [];
+  const halfPeriod = periodSeconds / 2;
+  let windowStart = 0;
+  for (let t = samples[0].timeSeconds; t < samples[samples.length - 1].timeSeconds - halfPeriod; t += halfPeriod) {
+    const window = centered.slice(windowStart).filter((_, i) => {
+      const st = samples[windowStart + i].timeSeconds;
+      return st >= t && st < t + halfPeriod;
+    });
+    if (window.length > 0) {
+      amplitudes.push(Math.max(...window.map(Math.abs)));
+    }
+    windowStart = Math.min(windowStart + 1, centered.length - 1);
+  }
+  let decayPerSecond = 0;
+  if (amplitudes.length >= 3) {
+    // Log-linear fit of the amplitude envelope.
+    const logs = amplitudes.filter((a) => a > 0).map(Math.log);
+    const n = logs.length;
+    const ts = logs.map((_, i) => i * halfPeriod);
+    const meanT = ts.reduce((a, b) => a + b, 0) / n;
+    const meanL = logs.reduce((a, b) => a + b, 0) / n;
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i += 1) {
+      num += (ts[i] - meanT) * (logs[i] - meanL);
+      den += (ts[i] - meanT) ** 2;
+    }
+    decayPerSecond = den > 0 ? Math.max(0, -num / den) : 0;
+  }
+
+  const omega = 2 * Math.PI * frequencyHz;
+  const dampingRatio = decayPerSecond > 0 ? decayPerSecond / omega : 0;
+  const amplitudePixels = amplitudes.length > 0 ? amplitudes[0] : Math.max(...centered.map(Math.abs));
+
+  // Small-angle pendulum length from omega^2 = g/L. Honest range gate:
+  // frequencies implying sub-centimeter or kilometer lengths are not pendulums.
+  const length = GRAVITY / (omega * omega);
+  const pendulumLengthMeters = length > 0.02 && length < 20 ? length : null;
+  if (pendulumLengthMeters === null) {
+    notes.push('the rhythm does not read as a simple gravity swing — length is not claimed');
+  }
+  notes.push('mass cannot be read from free motion alone — a known push would be needed');
+  if (dampingRatio < 0.005) {
+    notes.push('the swing barely fades — damping is near zero or the clip is short');
+  }
+
+  return {
+    frequencyHz,
+    periodSeconds,
+    pendulumLengthMeters,
+    decayPerSecond,
+    dampingRatio,
+    amplitudePixels,
+    sampleCount: samples.length,
+    durationSeconds: duration,
+    honestNotes: notes,
+  };
+}
