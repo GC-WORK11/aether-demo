@@ -1206,3 +1206,4 @@ input[type='range']::-moz-range-thumb {
 @media (max-width: 920px) { .studio-act { grid-template-columns: 1fr; } }
 .studio-player { position: relative; } .studio-overlay { position: absolute; inset: 0; pointer-events: none; }
 .studio-record { display: block; margin-block-start: 0.9rem; padding: 0.5rem 1.1rem; border: 1px solid rgba(91, 59, 35, 0.3); border-radius: 999px 860px 920px 820px; background: transparent; color: var(--ink-muted); cursor: pointer; font-size: 0.85rem; transition: border-color 160ms ease, color 160ms ease; } .studio-record:hover { border-color: rgba(217, 130, 91, 0.8); color: var(--ink); }
+.studio-invite a { color: rgba(217, 130, 91, 0.95); text-decoration: none; border-bottom: 1px solid rgba(217, 130, 91, 0.4); } .studio-invite a:hover { border-bottom-color: rgba(217, 130, 91, 0.9); }
