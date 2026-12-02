@@ -28,6 +28,8 @@ export interface StudioExtraction {
   readonly amplitudePixels: number;
   readonly sampleCount: number;
   readonly durationSeconds: number;
+  /** Share of spectral energy near the dominant rhythm — low means unsteady footage, and every number here is a rough guess. */
+  readonly spectralPurity: number;
   readonly honestNotes: string[];
 }
 
@@ -72,6 +74,25 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
     return null;
   }
   const periodSeconds = 1 / frequencyHz;
+
+  // Spectral purity: how much of the signal's energy sits at the dominant
+  // rhythm. A clean swing concentrates; camera shake smears energy across
+  // every frequency. Low purity means the numbers below are built on mud —
+  // the honest move is to say so, not to present them with quiet confidence.
+  let peakIndex = 1;
+  let peakMag = 0;
+  for (let i = 1; i < spectrum.length; i += 1) {
+    if (spectrum[i].frequency < 0.15 || spectrum[i].frequency > 4) continue;
+    if (spectrum[i].magnitude > peakMag) { peakMag = spectrum[i].magnitude; peakIndex = i; }
+  }
+  let peakPower = 0;
+  let totalPower = 0;
+  for (let i = 1; i < spectrum.length; i += 1) {
+    const p = spectrum[i].magnitude * spectrum[i].magnitude;
+    totalPower += p;
+    if (Math.abs(i - peakIndex) <= 1) peakPower += p;
+  }
+  const spectralPurity = totalPower > 0 ? peakPower / totalPower : 0;
 
   // Decay envelope: collect successive swing extrema by scanning with the measured period.
   const amplitudes: number[] = [];
@@ -119,6 +140,11 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   } else if (pendulumLengthMeters === null) {
     notes.push('the rhythm does not read as a simple gravity swing — length is not claimed');
   }
+  if (spectralPurity < 0.55) {
+    notes.unshift('the footage is unsteady — the rhythm is blurred by camera motion, so read every number here as a rough guess, not a measurement');
+  } else if (spectralPurity < 0.7) {
+    notes.unshift('the footage is somewhat unsteady — the rhythm read is fair but not clean');
+  }
   notes.push('mass cannot be read from free motion alone — a known push would be needed');
   if (dampingRatio < 0.005) {
     notes.push('the swing barely fades — damping is near zero or the clip is short');
@@ -133,6 +159,7 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
     amplitudePixels,
     sampleCount: samples.length,
     durationSeconds: duration,
+    spectralPurity,
     honestNotes: notes,
   };
 }
