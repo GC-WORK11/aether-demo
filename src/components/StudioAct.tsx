@@ -101,18 +101,26 @@ export function StudioAct() {
           const scale = rect.width / TRACK_WIDTH;
           const amp = amplitudePixels * Math.exp(-decayPerSecond * t) * scale;
           const phaseAngle = 2 * Math.PI * frequencyHz * t;
-          const x = data.pivotX * scale + amp * Math.cos(phaseAngle);
-          const restX = data.pivotX * scale;
-          const restY = rect.height * 0.14;
+          const pivotX = data.pivotX * scale;
+          // String length spans most of the visible frame height; the bob's
+          // horizontal position follows the measured rhythm exactly, and its
+          // height obeys the pendulum arc x^2 + (L - y)^2 = L^2 in the
+          // small-angle sense — registration is honest in x, approximate in y.
+          const lengthPx = rect.height * 0.62;
+          const pivotY = rect.height * 0.08;
+          const dx = amp * Math.cos(phaseAngle);
+          const frac = lengthPx > 0 ? Math.min(0.95, Math.abs(dx) / lengthPx) : 0;
+          const bobY = pivotY + lengthPx * Math.sqrt(Math.max(0.3, 1 - frac * frac));
+          const bobX = pivotX + dx;
           ctx.strokeStyle = 'rgba(217, 130, 91, 0.9)';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.moveTo(restX, restY);
-          ctx.lineTo(restX + (x - restX), restY + Math.abs(amp) * 0.9 + rect.height * 0.4);
+          ctx.moveTo(pivotX, pivotY);
+          ctx.lineTo(bobX, bobY);
           ctx.stroke();
           ctx.fillStyle = 'rgba(217, 130, 91, 0.95)';
           ctx.beginPath();
-          ctx.arc(x, restY + rect.height * 0.4 + Math.abs(amp) * 0.9, 9, 0, Math.PI * 2);
+          ctx.arc(bobX, bobY, 9, 0, Math.PI * 2);
           ctx.fill();
         }
       }
