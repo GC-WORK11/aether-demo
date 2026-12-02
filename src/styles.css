@@ -174,10 +174,51 @@ p {
 }
 
 .hero-voices button.selected {
-  border-color: rgba(79, 111, 67, 0.42);
-  background: rgba(112, 139, 95, 0.15);
-  color: var(--leaf-deep);
+  border-color: rgba(79, 111, 67, 0.55);
+  background: var(--leaf-deep);
+  color: rgba(255, 248, 237, 0.96);
   font-weight: 600;
+}
+
+.drag-affordance {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 18%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: rgba(45, 41, 36, 0.62);
+  font-size: 0.95rem;
+  letter-spacing: 0.015em;
+  pointer-events: none;
+  z-index: 3;
+  animation: affordance-in 700ms ease both;
+}
+
+.drag-affordance-ring {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 2px solid rgba(217, 130, 91, 0.85);
+  border-radius: 50%;
+  animation: affordance-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes affordance-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes affordance-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.35); opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drag-affordance,
+  .drag-affordance-ring {
+    animation: none;
+  }
 }
 
 .hero-interaction-hint {
@@ -212,6 +253,7 @@ p {
 }
 
 .drop-instrument {
+  position: relative;
   min-block-size: calc(100svh - clamp(2rem, 5.2vw, 5.6rem));
 }
 
@@ -1150,3 +1192,4 @@ input[type='range']::-moz-range-thumb {
     transition-duration: 0.001ms !important;
   }
 }
+.colophon-meta { margin-block-start: 0.4rem; text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.68rem; } .colophon-meta a { color: inherit; }

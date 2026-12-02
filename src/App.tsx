@@ -13,6 +13,10 @@ export default function App() {
           The physics heart of <a href="https://github.com/GC-WORK11/aether">AETHER</a>, run
           entirely in this page. No video pipeline, no server, no hidden oracle.
         </p>
+        <p className="colophon-meta">
+          made by govinda ·{' '}
+          <a href="https://github.com/GC-WORK11/aether-demo">the source of this page</a>
+        </p>
       </footer>
     </main>
   );

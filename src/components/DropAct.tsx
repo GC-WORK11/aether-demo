@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_PARAMS, MECHANISMS, type MechanismId, type PhysicsParams } from '../physics/mechanisms';
 import { LiveMechanismCanvas, supportsDirectManipulation, usePrefersReducedMotion } from './LiveMechanismCanvas';
 
@@ -81,10 +81,41 @@ export function DropAct() {
   const reducedMotion = usePrefersReducedMotion();
   const [motionRequested, setMotionRequested] = useState(false);
   const [voiceId, setVoiceId] = useState<MechanismId>('double-pendulum');
+  const [previewId, setPreviewId] = useState<MechanismId | null>(null);
+  const activeId = previewId ?? voiceId;
   const voice = useMemo(
-    () => HERO_VOICES.find((candidate) => candidate.id === voiceId) ?? HERO_VOICES[0],
-    [voiceId],
+    () => HERO_VOICES.find((candidate) => candidate.id === activeId) ?? HERO_VOICES[0],
+    [activeId],
   );
+  const interactive = supportsDirectManipulation(voice.id);
+  const [affordanceVisible, setAffordanceVisible] = useState(false);
+  useEffect(() => {
+    if (!interactive || reducedMotion) {
+      return undefined;
+    }
+    let seen = false;
+    try {
+      seen = window.localStorage.getItem('aether-affordance-seen') === '1';
+    } catch {
+      seen = true;
+    }
+    if (seen) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setAffordanceVisible(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [interactive, reducedMotion]);
+  const dismissAffordance = () => {
+    if (!affordanceVisible) {
+      return;
+    }
+    setAffordanceVisible(false);
+    try {
+      window.localStorage.setItem('aether-affordance-seen', '1');
+    } catch {
+      /* private mode */
+    }
+  };
 
   return (
     <section className="act drop-act" aria-labelledby="drop-title">
@@ -100,13 +131,17 @@ export function DropAct() {
               className={candidate.id === voice.id ? 'selected' : ''}
               aria-pressed={candidate.id === voice.id}
               onClick={() => setVoiceId(candidate.id)}
+              onMouseEnter={() => setPreviewId(candidate.id)}
+              onMouseLeave={() => setPreviewId(null)}
+              onFocus={() => setPreviewId(candidate.id)}
+              onBlur={() => setPreviewId(null)}
               data-hero-voice={candidate.id}
             >
               {candidate.label}
             </button>
           ))}
         </div>
-        {supportsDirectManipulation(voice.id) && <p className="hero-interaction-hint">drag · arrow keys nudge</p>}
+        {interactive && <p className="hero-interaction-hint">drag · arrow keys nudge</p>}
         {reducedMotion && !motionRequested && (
           <p className="reduced-motion-note">
             motion is paused because reduced motion is preferred ·{' '}
@@ -116,7 +151,17 @@ export function DropAct() {
           </p>
         )}
       </div>
-      <div className="drop-instrument">
+      <div
+        className="drop-instrument"
+        onPointerDownCapture={dismissAffordance}
+        onKeyDownCapture={dismissAffordance}
+      >
+        {affordanceVisible && interactive && (
+          <div className="drag-affordance" aria-hidden="true">
+            <span className="drag-affordance-ring" />
+            drag the bob — it answers
+          </div>
+        )}
         <LiveMechanismCanvas
           mechanism={voice.id}
           params={voice.params}
@@ -125,7 +170,7 @@ export function DropAct() {
           trailLength={voice.id === 'double-pendulum' ? 190 : 150}
           prewarmSeconds={voice.prewarmSeconds}
           testId="drop-canvas"
-          interactive={supportsDirectManipulation(voice.id)}
+          interactive={interactive}
         />
       </div>
       <div className="scroll-hint" aria-hidden="true">
