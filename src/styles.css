@@ -1193,3 +1193,14 @@ input[type='range']::-moz-range-thumb {
   }
 }
 .colophon-meta { margin-block-start: 0.4rem; text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.68rem; } .colophon-meta a { color: inherit; }
+
+.studio-act { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.2rem, 3vw, 3.5rem); align-items: center; padding-block: clamp(2rem, 5vw, 5rem); padding-inline: clamp(1.1rem, 4vw, 4.5rem); }
+.studio-dropzone { margin-block-start: 1.5rem; padding: 2.2rem 1.6rem; border: 1.5px dashed rgba(91, 59, 35, 0.4); border-radius: 26px 22px 30px 20px; text-align: center; color: var(--ink-muted); cursor: pointer; transition: border-color 180ms ease, background 180ms ease; font-size: 0.95rem; }
+.studio-dropzone:hover, .studio-dropzone:focus-visible { border-color: rgba(217, 130, 91, 0.8); background: rgba(255, 248, 237, 0.5); outline: none; }
+.studio-note { color: rgba(45, 41, 36, 0.6); font-size: 0.85rem; margin-block-start: 0.7rem; }
+.studio-readout dl { margin-block-start: 1.4rem; display: grid; gap: 0.9rem; }
+.studio-readout dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.14em; color: rgba(45, 41, 36, 0.5); }
+.studio-readout dd { margin: 0.15rem 0 0; font-size: 1.05rem; }
+.studio-video { inline-size: 100%; border-radius: 30px 24px 34px 22px; border: 1px solid rgba(91, 59, 35, 0.24); }
+.studio-stage-empty { display: flex; align-items: center; justify-content: center; min-block-size: 280px; border-radius: 30px 24px 34px 22px; background: rgba(255, 248, 237, 0.4); border: 1px solid rgba(91, 59, 35, 0.14); padding: 2rem; text-align: center; color: rgba(45, 41, 36, 0.55); font-style: italic; }
+@media (max-width: 920px) { .studio-act { grid-template-columns: 1fr; } }

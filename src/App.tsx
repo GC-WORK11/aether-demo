@@ -1,6 +1,7 @@
 import { DropAct } from './components/DropAct';
 import { ExtractionAct } from './components/ExtractionAct';
 import { PlaygroundAct } from './components/PlaygroundAct';
+import { StudioAct } from './components/StudioAct';
 
 export default function App() {
   return (
@@ -8,6 +9,7 @@ export default function App() {
       <DropAct />
       <ExtractionAct />
       <PlaygroundAct />
+      <StudioAct />
       <footer className="colophon">
         <p>
           The physics heart of <a href="https://github.com/GC-WORK11/aether">AETHER</a>, run
