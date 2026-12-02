@@ -44,10 +44,15 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   }
   const fps = (samples.length - 1) / duration;
 
-  // Center the horizontal positions — the swing is the deviation from rest.
+  // Use whichever axis swings more — a pendulum sways horizontally, a bounce
+  // is vertical; the physics of the rhythm does not care which way gravity points.
   const xs = samples.map((s) => s.x);
-  const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const centered = xs.map((x) => x - meanX);
+  const ys = samples.map((s) => s.y);
+  const spread = (vs: number[]) => Math.max(...vs) - Math.min(...vs);
+  const vertical = spread(ys) > spread(xs) * 1.15;
+  const axis = vertical ? ys : xs;
+  const mean = axis.reduce((a, b) => a + b, 0) / axis.length;
+  const centered = axis.map((x) => x - mean);
 
   const spectrum = computeSpectrum(centered, fps);
   const fftHz = dominantSpectrumFrequency(spectrum);
@@ -97,8 +102,12 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   // Small-angle pendulum length from omega^2 = g/L. Honest range gate:
   // frequencies implying sub-centimeter or kilometer lengths are not pendulums.
   const length = GRAVITY / (omega * omega);
-  const pendulumLengthMeters = length > 0.02 && length < 20 ? length : null;
-  if (pendulumLengthMeters === null) {
+  // The length claim only holds for a gravity pendulum — a vertical bounce is
+  // a spring-mass rhythm, where the same number would be a lie with units.
+  const pendulumLengthMeters = !vertical && length > 0.02 && length < 20 ? length : null;
+  if (vertical) {
+    notes.push('the motion is vertical — this is a bounce, not a pendulum swing, so length is not claimed');
+  } else if (pendulumLengthMeters === null) {
     notes.push('the rhythm does not read as a simple gravity swing — length is not claimed');
   }
   notes.push('mass cannot be read from free motion alone — a known push would be needed');
