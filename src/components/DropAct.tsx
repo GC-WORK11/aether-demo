@@ -123,6 +123,7 @@ export function DropAct() {
         <p className="eyebrow">aether</p>
         <h1 id="drop-title">Physics intelligence from motion.</h1>
         <p className="quiet-line">This is physics, computed live.</p>
+        <p className="quiet-line studio-invite"><a href="#studio">film a swing — the studio reads it</a></p>
         <div className="hero-voices" role="group" aria-label="Opening mechanism">
           {HERO_VOICES.map((candidate) => (
             <button
