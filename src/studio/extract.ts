@@ -51,8 +51,17 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   const spread = (vs: number[]) => Math.max(...vs) - Math.min(...vs);
   const vertical = spread(ys) > spread(xs) * 1.15;
   const axis = vertical ? ys : xs;
-  const mean = axis.reduce((a, b) => a + b, 0) / axis.length;
-  const centered = axis.map((x) => x - mean);
+  // Three-point smoothing — pixel-quantization noise in real footage is
+  // high-frequency, the swing is not; a light pass strips noise without
+  // touching the rhythm being measured.
+  const smooth = axis.map((_, i) => {
+    const a = axis[Math.max(0, i - 1)];
+    const b = axis[i];
+    const c = axis[Math.min(axis.length - 1, i + 1)];
+    return (a + b + b + c) / 4;
+  });
+  const mean = smooth.reduce((a, b) => a + b, 0) / smooth.length;
+  const centered = smooth.map((x) => x - mean);
 
   const spectrum = computeSpectrum(centered, fps);
   const fftHz = dominantSpectrumFrequency(spectrum);
