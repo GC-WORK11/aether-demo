@@ -153,7 +153,7 @@ export function StudioAct() {
   }, [phase, extraction]);
 
   return (
-    <section className="act studio-act" aria-labelledby="studio-title">
+    <section className="act studio-act" id="studio" aria-labelledby="studio-title">
       <div className="studio-copy">
         <p className="eyebrow">the studio</p>
         <h2 id="studio-title">Film a swing. Read its physics.</h2>
