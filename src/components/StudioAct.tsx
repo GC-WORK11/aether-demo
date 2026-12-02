@@ -13,11 +13,33 @@ export function StudioAct() {
   const [extraction, setExtraction] = useState<StudioExtraction | null>(null);
   const [quality, setQuality] = useState<{ quality: number; warnings: string[] } | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const videoNodeRef = useRef<HTMLVideoElement | null>(null);
   const overlayDataRef = useRef<{ extraction: StudioExtraction; pivotX: number } | null>(null);
   const busyRef = useRef(false);
+
+  async function recordWebcam() {
+    if (busyRef.current) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      setRecording(true);
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        void handleFile(new File([blob], 'webcam.webm', { type: blob.type }));
+      };
+      recorder.start();
+      window.setTimeout(() => recorder.stop(), 8000);
+    } catch {
+      setRecording(false);
+    }
+  }
 
   async function handleFile(file: File) {
     if (busyRef.current) return;
@@ -164,8 +186,13 @@ export function StudioAct() {
             if (file) void handleFile(file);
           }}
         >
-          {phase === 'tracking' ? `reading the motion — ${progress}%` : 'drop a video here, or click to choose'}
+          {phase === 'tracking' ? `reading the motion — ${progress}%` : recording ? 'filming — keep the camera still, 8 seconds' : 'drop a video here, or click to choose'}
         </div>
+        {phase === 'idle' && !recording && (
+          <button type="button" className="studio-record" onClick={() => void recordWebcam()}>
+            or film it now — 8 seconds of webcam
+          </button>
+        )}
         {phase === 'failed' && (
           <p className="studio-note">
             not enough clear motion to read — a still camera, a plain background,
