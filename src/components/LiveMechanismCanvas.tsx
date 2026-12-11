@@ -129,7 +129,7 @@ function interactionHitTest(
   }
   if (mechanism === 'suspension') {
     const suspension = suspensionPosition(state, width, height, params.driveAmplitude, params.driveFrequency);
-    return Math.abs(point.x - suspension.massX) < 72 && Math.abs(point.y - suspension.massY) < 52 ? { mechanism } : null;
+    return Math.abs(point.x - suspension.massX) < 84 && Math.abs(point.y - suspension.massY) < 60 ? { mechanism } : null;
   }
 
   const positions = doublePendulumPositions(state, width, height);
@@ -758,6 +758,7 @@ export function LiveMechanismCanvas({
       }
       const elapsed = Math.min(0.06, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
+      const { metrics } = prepareContext(canvas);
       if (!dragRef.current) {
         accumulator += elapsed * timeScale;
         let iterations = 0;
@@ -788,34 +789,33 @@ export function LiveMechanismCanvas({
               previousEquilibriumSign = sign;
             }
           }
+          if (definition.resetCondition?.(simulation.state)) {
+            simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
+            simulation.t = 0;
+            simulation.trail = [];
+            simulation.phaseTrail = [];
+            simulation.energyTrail = [];
+          } else {
+            const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
+            const lastPoint = simulation.trail[simulation.trail.length - 1];
+            if (!lastPoint || Math.hypot(endpoint.x - lastPoint.x, endpoint.y - lastPoint.y) > 2.2) {
+              simulation.trail.push(endpoint);
+              if (simulation.trail.length > trailLength) {
+                simulation.trail.shift();
+              }
+            }
+          }
           accumulator -= fixedDt;
           iterations += 1;
         }
         if (iterations === 24) {
           accumulator = 0;
         }
-        if (definition.resetCondition?.(simulation.state)) {
-          simulation.state = Array.from(definition.initialStateForParams?.(paramsRef.current) ?? initialState ?? definition.initialState);
-          simulation.t = 0;
-          simulation.trail = [];
-          simulation.phaseTrail = [];
-          simulation.energyTrail = [];
-        }
       } else {
         accumulator = 0;
       }
       recordPhaseSample(simulation);
       recordEnergySample(simulation, paramsRef.current);
-
-      const { metrics } = prepareContext(canvas);
-      const endpoint = mechanismEndPoint(mechanism, simulation.state, metrics.width, metrics.height, paramsRef.current);
-      const lastPoint = simulation.trail[simulation.trail.length - 1];
-      if (!lastPoint || Math.hypot(endpoint.x - lastPoint.x, endpoint.y - lastPoint.y) > 1.3) {
-        simulation.trail.push(endpoint);
-        if (simulation.trail.length > trailLength) {
-          simulation.trail.shift();
-        }
-      }
 
       draw();
       animationFrame = window.requestAnimationFrame(frame);

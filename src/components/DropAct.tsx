@@ -122,8 +122,8 @@ export function DropAct() {
       <div className="drop-copy">
         <p className="eyebrow">aether</p>
         <h1 id="drop-title">Physics intelligence from motion.</h1>
-        <p className="quiet-line">This is physics, computed live.</p>
-        <p className="quiet-line studio-invite"><a href="#studio">film a swing — the studio reads it</a></p>
+        <p className="quiet-line">Live physics computed in your browser.</p>
+        <p className="quiet-line studio-invite"><a href="#studio">try tracking a swing video in the studio</a></p>
         <div className="hero-voices" role="group" aria-label="Opening mechanism">
           {HERO_VOICES.map((candidate) => (
             <button
@@ -160,7 +160,7 @@ export function DropAct() {
         {affordanceVisible && interactive && (
           <div className="drag-affordance" aria-hidden="true">
             <span className="drag-affordance-ring" />
-            drag the bob — it answers
+            drag the bob
           </div>
         )}
         <LiveMechanismCanvas
@@ -168,7 +168,7 @@ export function DropAct() {
           params={voice.params}
           paused={reducedMotion && !motionRequested}
           label={`A live ${MECHANISMS[voice.id].name} integrated in the browser`}
-          trailLength={voice.id === 'double-pendulum' ? 190 : 150}
+          trailLength={voice.id === 'double-pendulum' ? 280 : 200}
           prewarmSeconds={voice.prewarmSeconds}
           testId="drop-canvas"
           interactive={interactive}

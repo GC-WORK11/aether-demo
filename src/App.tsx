@@ -12,12 +12,13 @@ export default function App() {
       <StudioAct />
       <footer className="colophon">
         <p>
-          The physics heart of <a href="https://github.com/GC-WORK11/aether">AETHER</a>, run
-          entirely in this page. No video pipeline, no server, no hidden oracle.
+          Interactive physics demo for <a href="https://github.com/GC-WORK11/aether">AETHER</a> —
+          simulations, parameter fitting, and video tracking all run locally in your browser with no
+          server or uploads.
         </p>
         <p className="colophon-meta">
           made by govinda ·{' '}
-          <a href="https://github.com/GC-WORK11/aether-demo">the source of this page</a>
+          <a href="https://github.com/GC-WORK11/aether-demo">source code</a>
         </p>
       </footer>
     </main>

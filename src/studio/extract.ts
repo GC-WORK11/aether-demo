@@ -27,6 +27,9 @@ export interface StudioExtraction {
   readonly dampingRatio: number;
   /** Peak-to-mean amplitude in pixels — the size of the swing on screen. */
   readonly amplitudePixels: number;
+  /** Phase offset in radians at t = 0 so cos(2*pi*f*t + phaseRad) aligns with the clip. */
+  readonly phaseRad: number;
+  readonly vertical: boolean;
   readonly sampleCount: number;
   readonly durationSeconds: number;
   /** Share of spectral energy near the dominant rhythm — low means unsteady footage, and every number here is a rough guess. */
@@ -126,6 +129,16 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   const dampingRatio = decayPerSecond > 0 ? decayPerSecond / omega : 0;
   const amplitudePixels = amplitudes.length > 0 ? amplitudes[0] : Math.max(...centered.map(Math.abs));
 
+  let cosProj = 0;
+  let sinProj = 0;
+  for (let i = 0; i < centered.length; i += 1) {
+    const t = samples[i].timeSeconds;
+    const weight = Math.exp(-decayPerSecond * Math.max(0, t - t0));
+    cosProj += centered[i] * weight * Math.cos(omega * t);
+    sinProj += centered[i] * weight * Math.sin(omega * t);
+  }
+  const phaseRad = Math.atan2(-sinProj, cosProj);
+
   // Small-angle pendulum length from omega^2 = g/L. Honest range gate:
   // frequencies implying sub-centimeter or kilometer lengths are not pendulums.
   const length = GRAVITY / (omega * omega);
@@ -154,6 +167,8 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
     decayPerSecond,
     dampingRatio,
     amplitudePixels,
+    phaseRad,
+    vertical,
     sampleCount: samples.length,
     durationSeconds: duration,
     spectralPurity,
