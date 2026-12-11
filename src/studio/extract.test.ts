@@ -58,6 +58,8 @@ describe('studio track extraction', () => {
       Math.cos(result!.phaseRad - truePhase),
     );
     expect(Math.abs(phaseDiff)).toBeLessThan(0.25);
+    expect(result!.spectralPurity).toBeGreaterThanOrEqual(0.7);
+    expect(result!.honestNotes.some((n) => n.includes('unsteady'))).toBe(false);
   });
 
   it('refuses to claim pendulum length for a vertical bounce', () => {

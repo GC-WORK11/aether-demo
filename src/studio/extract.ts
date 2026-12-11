@@ -94,7 +94,7 @@ export function extractFromTrack(samples: readonly TrackedSample[]): StudioExtra
   for (let i = 1; i < spectrum.length; i += 1) {
     const p = spectrum[i].magnitude * spectrum[i].magnitude;
     totalPower += p;
-    if (Math.abs(i - peakIndex) <= 1) peakPower += p;
+    if (Math.abs(i - peakIndex) <= 2) peakPower += p;
   }
   const spectralPurity = totalPower > 0 ? peakPower / totalPower : 0;
 
