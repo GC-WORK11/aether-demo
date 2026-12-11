@@ -172,7 +172,7 @@ function playgroundDragPoint(mechanism, state, width, height) {
 async function verifyDirectDrag(page, mechanism, dx, dy) {
   await page.locator(`[data-mechanism="${mechanism}"]`).click();
   await page.waitForTimeout(90);
-  await page.locator('[data-testid="playground-canvas"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await page.locator('[data-testid="playground-canvas"]').evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await page.getByRole('button', { name: 'pause motion' }).click();
   await page.waitForTimeout(30);
   const canvas = page.locator('[data-testid="playground-canvas"]');
